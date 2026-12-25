@@ -250,3 +250,12 @@ body.fest-avurudu{--brand:#c2410c;--violet:#15803d}
 body.fest-avurudu .fest-banner{background:linear-gradient(135deg,#ea580c,#ca8a04 55%,#15803d)}
 body.fest-vesak{--brand:#a16207;--violet:#c2410c}
 body.fest-vesak .fest-banner{background:linear-gradient(135deg,#ca8a04,#ea580c);color:#fff}
+
+/* live "money lost" box when not checked in after the start time */
+.loss-box{background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;border-radius:20px;padding:16px 16px 14px;text-align:center;margin:10px 0 6px;box-shadow:0 10px 28px rgba(220,38,38,.35);animation:lossPulse 2s ease-in-out infinite}
+.loss-t{font-weight:700;font-size:15px}
+.loss-amt{font-size:46px;font-weight:800;letter-spacing:-.5px;line-height:1.15;margin:4px 0 2px}
+.loss-amt.bump{animation:lossBump .5s ease}
+.loss-s{font-size:12.5px;opacity:.92}
+@keyframes lossPulse{0%,100%{box-shadow:0 10px 28px rgba(220,38,38,.35)}50%{box-shadow:0 10px 36px rgba(220,38,38,.6)}}
+@keyframes lossBump{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
