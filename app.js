@@ -206,7 +206,7 @@ function logout(){ confirmDlg('Log out?','You will need to sign in again.','Log 
 
 function render(){
  const app=document.getElementById('app');
- if(!S.user || !S.token){ app.innerHTML=loginView(); return; }
+ if(!S.user || !S.token){ app.innerHTML=loginView(); festApply(); return; }
  const admin=S.user.role==='ADMIN';
  if(S.user.mustChange) S.page='password';
  const P=pages(), menu=Object.keys(P).filter(k=>!(S.user.mustChange && k!=='password'));
@@ -256,7 +256,7 @@ function loginView(){
 async function doLogin(){
  const u=(v('lu')||'').trim(), p=v('lp')||'';
  if(!u||!p) return toast('Enter your username and password.','err');
- try{ const r=await api('login',{username:u,password:p}); saveSession(r.token,r.user); S.page=r.user.mustChange?'password':'dashboard'; S.counts={leaves:0,att:0}; render(); toast('Welcome, '+r.user.name,'ok'); loadPage(); startSync(); enablePush(true); }
+ try{ const r=await api('login',{username:u,password:p}); saveSession(r.token,r.user); S.page=r.user.mustChange?'password':'dashboard'; S.counts={leaves:0,att:0}; render(); festRefresh(); toast('Welcome, '+r.user.name,'ok'); loadPage(); startSync(); enablePush(true); }
  catch(e){ toast(e.message,'err'); }
 }
 async function installApp(){ if(!S.installEvt) return; S.installEvt.prompt(); try{ await S.installEvt.userChoice; }catch(e){} S.installEvt=null; render(); }
@@ -521,7 +521,7 @@ const AV = {
  settings(){ const d=S.d;
   return `<div class="grid g2" style="align-items:start">
   <div class="card"><h3 style="margin-bottom:6px">Rules & Reminders</h3><p class="muted" style="font-size:13px;margin-bottom:8px">Changes are logged. Rate changes affect salaries that are not finalized yet.</p>
-   ${d.settings.filter(s=>s.editable&&!/^SHOP_L/.test(s.key)).map(s=>`<div class="set-row"><div><b style="font-size:14px">${esc(s.key.replace(/_/g,' '))}</b><small>${esc(s.description)}</small></div><input class="input inp-sm" data-key="${esc(s.key)}" value="${esc(s.value)}" ${/CUTOFF|REMIND|_TIME$|AUTO_CHECKOUT/.test(s.key)?'type="time"':s.key==='SALARY_OPTIONS'?'type="text" inputmode="numeric"':s.key==='REPORT_EMAIL'?'type="email" style="grid-column:1/-1"':/APP_URL|FIREBASE/.test(s.key)?'type="text" style="grid-column:1/-1"':'type="number" min="0" step="1"'}></div>`).join('')}
+   ${d.settings.filter(s=>s.editable&&!/^SHOP_L/.test(s.key)).map(s=>`<div class="set-row"><div><b style="font-size:14px">${esc(s.key.replace(/_/g,' '))}</b><small>${esc(s.description)}</small></div>${s.key==='FESTIVAL_THEMES'?`<select class="input inp-sm" data-key="FESTIVAL_THEMES"><option value="ON" ${s.value!=='OFF'?'selected':''}>ON</option><option value="OFF" ${s.value==='OFF'?'selected':''}>OFF</option></select>`:`<input class="input inp-sm" data-key="${esc(s.key)}" value="${esc(s.value)}" ${s.key==='VESAK_DATE'?'type="date"':/CUTOFF|REMIND|_TIME$|AUTO_CHECKOUT/.test(s.key)?'type="time"':s.key==='SALARY_OPTIONS'?'type="text" inputmode="numeric"':s.key==='REPORT_EMAIL'?'type="email" style="grid-column:1/-1"':/APP_URL|FIREBASE/.test(s.key)?'type="text" style="grid-column:1/-1"':'type="number" min="0" step="1"'}>`}</div>`).join('')}
    <button class="btn btn-primary btn-block mt" onclick="saveSettings()">${ic('check',18)} Save Settings</button></div>
   <div>${shopCard(d)}<div class="card mt"><h3 style="margin-bottom:10px">Notifications &amp; E-mail</h3>
    <div class="kv"><span>System e-mails go to</span><b>${esc(d.email||'— not set —')}</b></div>
@@ -837,5 +837,48 @@ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostn
  navigator.serviceWorker.addEventListener('message', e=>{ if(e.data&&e.data.page!==undefined) handlePageCode(e.data.page); });
 }
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) syncTick(); });
+/* ---------------- festival themes ----------------
+ * Christmas 18–30 Dec · English New Year 1–10 Jan · Sinhala & Tamil New Year 1–20 Apr ·
+ * Vesak: 3 days from VESAK_DATE (admin Settings). Admin can switch all themes OFF.
+ * Only colours, a greeting banner and light decorations change — nothing else. */
+const FEST = {
+ xmas:   { msg:'🎄 සුබ නත්තලක් වේවා! · Merry Christmas', bits:['❄','❅','❆','✦'] },
+ newyear:{ msg:'🎆 සුබ නව වසරක් වේවා! · Happy New Year {Y}', bits:['✨','🎉','✦','🎊'] },
+ avurudu:{ msg:'🌸 සුබ අලුත් අවුරුද්දක් වේවා!', bits:['🌸','🌼','✿','🪔'] },
+ vesak:  { msg:'🪷 සුබ වෙසක් මංගල්‍යයක් වේවා!', bits:['🏮','✨','🪷','✦'] }
+};
+function festCfg(){ try{ return JSON.parse(store.get('rgh_theme')||'null')||{on:true,vesak:''}; }catch(e){ return {on:true,vesak:''}; } }
+async function festRefresh(){ try{ const me=await api('me',{},true); if(me&&me.theme){ store.set('rgh_theme',JSON.stringify(me.theme)); festApply(); } }catch(e){} }
+function festToday(){
+ const c=festCfg(); if(c.on===false) return '';
+ const d=localToday(), md=d.slice(5);
+ if(c.vesak && /^\d{4}-\d{2}-\d{2}$/.test(c.vesak)){ const v=new Date(c.vesak+'T00:00:00'), t=new Date(d+'T00:00:00'), diff=Math.round((t-v)/86400000); if(diff>=0&&diff<=2) return 'vesak'; }
+ if(md>='12-18'&&md<='12-30') return 'xmas';
+ if(md>='01-01'&&md<='01-10') return 'newyear';
+ if(md>='04-01'&&md<='04-20') return 'avurudu';
+ return '';
+}
+function festApply(){
+ const k=festToday(), b=document.body;
+ Object.keys(FEST).forEach(x=>b.classList.toggle('fest-'+x,x===k));
+ let layer=document.getElementById('festLayer');
+ if(!k){ if(layer) layer.remove(); document.querySelectorAll('.fest-banner').forEach(e=>e.remove()); return; }
+ if(!layer || layer.dataset.k!==k){
+  if(layer) layer.remove();
+  layer=document.createElement('div'); layer.id='festLayer'; layer.className='fest-layer'; layer.dataset.k=k; layer.setAttribute('aria-hidden','true');
+  const bits=FEST[k].bits; let h='';
+  for(let i=0;i<16;i++){ const left=(i*6.3+Math.random()*4).toFixed(1), dur=(9+Math.random()*9).toFixed(1), delay=(-Math.random()*18).toFixed(1), size=(12+Math.random()*12).toFixed(0);
+   h+=`<span style="left:${left}%;animation-duration:${dur}s;animation-delay:${delay}s;font-size:${size}px">${bits[i%bits.length]}</span>`; }
+  layer.innerHTML=h; b.appendChild(layer);
+ }
+ const msg=FEST[k].msg.replace('{Y}',localToday().slice(0,4));
+ const host=document.querySelector('.content')||document.querySelector('.login-card');
+ if(host && !host.querySelector(':scope > .fest-banner')){ const ban=document.createElement('div'); ban.className='fest-banner'; ban.textContent=msg; host.prepend(ban); }
+}
+new MutationObserver(()=>{ const host=document.querySelector('.content')||document.querySelector('.login-card'); if(host && !host.querySelector(':scope > .fest-banner') && festToday()) festApply(); }).observe(document.getElementById('app'),{childList:true,subtree:true});
+setInterval(festApply, 60*60*1000);
+
 render();
+festApply();
+if(S.user && S.token) festRefresh();
 if(S.user && S.token){ const code=location.hash.slice(1); if(code){ history.replaceState(null,'',location.pathname); handlePageCode(code); } else loadPage(); startSync(); enablePush(true); }
