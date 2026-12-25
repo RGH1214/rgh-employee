@@ -162,7 +162,8 @@ function pages(){
   advances:{t:'Advance Requests',i:'coins',load:()=>api('adm.advances',{status:S.advTab}),v:()=>advancesView()},
   chat:{t:'Chat',i:'chat',load:()=>loadChat(),v:()=>chatView()},
   reports:{t:'Reports',i:'report',load:()=>api('adm.employees'),v:()=>AV.reports()},
-  settings:{t:'Settings',i:'settings',load:async()=>Object.assign(await api('adm.settings'),{me:await api('me')}),v:()=>AV.settings()}
+  settings:{t:'Settings',i:'settings',load:async()=>Object.assign(await api('adm.settings'),{me:await api('me')}),v:()=>AV.settings()},
+  password:{t:'Change Password',i:'key',v:()=>EV.password()}
  };
  return {
   dashboard:{t:'Dashboard',i:'home',load:()=>api('emp.dashboard'),v:()=>EV.dashboard()},
