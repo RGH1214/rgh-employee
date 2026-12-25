@@ -70,7 +70,7 @@ const ic = (n,s=20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 
 const AV_COLORS = ['#1a37b8','#0d9488','#db2777','#d97706','#7c3aed','#2563eb','#16a34a','#dc2626'];
 const avatar = (name,size) => { let h=0; for(const c of String(name)) h=(h*31+c.charCodeAt(0))%997; const st=size?`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px;`:''; return `<span class="av" style="${st}background:${AV_COLORS[h%AV_COLORS.length]}">${esc(String(name)[0]||'?')}</span>`; };
 
-const ST = {FULL:['Full Day','c-green'],HALF:['Half Day','c-amber'],WORKING:['Checked In','c-blue'],INCOMPLETE:['Incomplete','c-red'],ABSENT:['Absent (Deduct)','c-red'],NONE:['Not Marked','c-slate'],
+const ST = {FULL:['Full Day','c-green'],HALF:['Late / Early','c-amber'],WORKING:['Checked In','c-blue'],INCOMPLETE:['Incomplete','c-red'],ABSENT:['Absent (Deduct)','c-red'],NONE:['Not Marked','c-slate'],
  PENDING:['Pending','c-amber'],APPROVED:['Approved','c-green'],REJECTED:['Rejected','c-red'],CONFIRMED:['Confirmed','c-teal'],AWAIT:['Awaiting Admin','c-amber'],
  OUTSTANDING:['Outstanding','c-amber'],DEDUCTED:['Deducted','c-green'],CANCELLED:['Cancelled','c-slate'],FINALIZED:['Finalized','c-green'],DRAFT:['Draft','c-violet'],REOPENED:['Reopened','c-violet'],
  ACTIVE:['Active','c-green'],INACTIVE:['Inactive','c-slate']};
@@ -269,18 +269,29 @@ function checkCard(rec, rules){
  if(!rec || (!rec.in && rec.type!=='ABSENT')) btn=`<button class="big-btn in" onclick="doCheckIn('${rules.inCut}')">${ic('login',24)} Check In</button>`;
  else if(rec.type==='ABSENT') btn=`<div class="note err">${ic('alert',18)}<span>The admin marked this day as absent.</span></div>`;
  else if(!rec.out) btn=`<button class="big-btn out" onclick="doCheckOut('${rules.outCut}')">${ic('logout',24)} Check Out</button>`;
- else btn=`<div class="note ok">${ic('check',18)}<span>Attendance for today is complete. This day counts as a <b>${st==='HALF'?'Half Day':'Full Day'}</b>.</span></div>`;
+ else btn=`<div class="note ${rec.fee?'warn':'ok'}">${ic(rec.fee?'alert':'check',18)}<span>Attendance for today is complete. <b>${esc(recFeeTxt(rec))}</b></span></div>`;
  return `<div class="card"><div class="card-h"><h3>Today's Attendance</h3><div class="row">${chip(st)} ${confChip(rec)}</div></div>
  <div class="times"><div><small>CHECK-IN</small><b>${fmt12(rec&&rec.in)}</b></div><div><small>CHECK-OUT</small><b>${fmt12(rec&&rec.out)}</b></div></div>
  ${btn}
- <div class="hint">${ic('info',15)}<span>Full day: check in by <b>${fmt12(rules.inCut)}</b> and check out at <b>${fmt12(rules.outCut)}</b> or later, <b>at the shop</b>. Time and location are checked by the server.</span></div></div>`;
+ <div class="hint">${ic('info',15)}<span>Check in by <b>${fmt12(rules.inCut)}</b> and check out at <b>${fmt12(rules.outCut)}</b> or later, <b>at the shop</b>. Every minute late or early is deducted: <b>${lkr(rules.lateRate!=null?rules.lateRate:200)} per hour</b>. Time and location are checked by the server.</span></div></div>`;
 }
+/* late / early money: LKR per hour, counted by the minute, max per day */
+function lateRules(){ const r=(S.d&&S.d.rules)||{}; return {rate:Number(r.lateRate!=null?r.lateRate:200), cap:Number(r.lateCap!=null?r.lateCap:1200), inCut:r.inCut||'09:05', outCut:r.outCut||'17:00'}; }
+function lateFee(min){ const L=lateRules(); return Math.min(L.cap, Math.round(Math.max(0,min)*L.rate/60)); }
+function minTxt(m){ m=Math.max(0,Math.round(m)); const h=Math.floor(m/60), mm=m%60; return (h?h+' h ':'')+(mm||!h?mm+' min':'').trim(); }
+function recFeeTxt(rec){ if(!rec||!rec.in) return ''; const parts=[]; if(rec.lateMin) parts.push('late '+minTxt(rec.lateMin)); if(rec.earlyMin) parts.push('left '+minTxt(rec.earlyMin)+' early'); return parts.length? parts.join(' · ')+' → − '+lkr(rec.fee) : 'On time ✓'; }
+/** Live red box: not checked in after the start time on a working day → money lost so far, every minute. */
+function lossBox(d){ const rec=d.rec, L=lateRules(); if(rec&&(rec.in||rec.type==='ABSENT')) return ''; if(d.leaveToday==='FULL') return ''; if(d.today!==localToday()) return '';
+ const min=toMin(nowHM())-toMin(L.inCut); if(min<=0) return '';
+ return `<div class="loss-box" id="lossBox"><div class="loss-t">⏰ ඔබ තවම check-in වෙලා නෑ</div><div class="loss-amt" id="lossAmt">− ${lkr(lateFee(min))}</div><div class="loss-s" id="lossSub">${fmt12(L.inCut)} ඉඳන් ${minTxt(min)} ක් පරක්කුයි · පැයට ${lkr(L.rate)} (විනාඩියට ගණන් කරලා)${lateFee(min)>=L.cap?' · අද උපරිමය '+lkr(L.cap):''}</div></div>`; }
+function lossTick(){ const a=document.getElementById('lossAmt'); if(!a){ if(S.page==='dashboard'&&S.user&&S.user.role==='EMPLOYEE'&&S.d&&!S.d.__error&&S.d.rules&&!document.getElementById('modal').innerHTML&&lossBox(S.d)) render(); return; } const L=lateRules(), min=toMin(nowHM())-toMin(L.inCut); if(min<=0) return; const f=lateFee(min); if(a.dataset.v!==String(f)){ a.dataset.v=String(f); a.textContent='− '+lkr(f); const sub=document.getElementById('lossSub'); if(sub) sub.innerHTML=`${fmt12(L.inCut)} ඉඳන් ${minTxt(min)} ක් පරක්කුයි · පැයට ${lkr(L.rate)} (විනාඩියට ගණන් කරලා)${f>=L.cap?' · අද උපරිමය '+lkr(L.cap):''}`; a.classList.remove('bump'); void a.offsetWidth; a.classList.add('bump'); } }
+setInterval(lossTick,1000);
 const LOC_NOTE = '<br><br><span style="font-size:13px">📍 Your location will be checked — you must be at the shop.</span>';
 async function withLoc(fn){ let loc; try{ loc=await getLoc(); }catch(e){ return toast(e.message,'err'); } return fn(loc); }
 function doCheckIn(cut){ const late=toMin(nowHM())>toMin(cut);
- confirmDlg('Check in now?',`Current time: <b>${fmt12(nowHM())}</b>.${late?`<br><br><span class="neg"><b>Note:</b> after ${fmt12(cut)} — this day will count as a Half Day.</span>`:''}${LOC_NOTE}`,'Check In',()=>withLoc(async loc=>{ const r=await run('emp.checkIn',{location:loc},'Checked in successfully'); if(r) reload(); })); }
+ confirmDlg('Check in now?',`Current time: <b>${fmt12(nowHM())}</b>.${late?`<br><br><span class="neg"><b>You are ${minTxt(toMin(nowHM())-toMin(cut))} late</b> — ${lkr(lateFee(toMin(nowHM())-toMin(cut)))} will be deducted.</span>`:''}${LOC_NOTE}`,'Check In',()=>withLoc(async loc=>{ const r=await run('emp.checkIn',{location:loc},'Checked in successfully'); if(r) reload(); })); }
 function doCheckOut(cut){ const early=toMin(nowHM())<toMin(cut);
- confirmDlg('Check out now?',`Current time: <b>${fmt12(nowHM())}</b>.${early?`<br><br><span class="neg"><b>Note:</b> before ${fmt12(cut)} — this day will count as a Half Day.</span>`:''}${LOC_NOTE}`,'Check Out',()=>withLoc(async loc=>{ const r=await run('emp.checkOut',{location:loc}); if(r){ toast('Checked out — '+ST[r.status][0],'ok'); reload(); } }),early); }
+ confirmDlg('Check out now?',`Current time: <b>${fmt12(nowHM())}</b>.${early?`<br><br><span class="neg"><b>${minTxt(toMin(cut)-toMin(nowHM()))} before ${fmt12(cut)}</b> — about ${lkr(lateFee(toMin(cut)-toMin(nowHM())))} more will be deducted (late + early: at most ${lkr(lateRules().cap)} a day).</span>`:''}${LOC_NOTE}`,'Check Out',()=>withLoc(async loc=>{ const r=await run('emp.checkOut',{location:loc}); if(r){ toast('Checked out — '+recFeeTxt(r),'ok'); reload(); } }),early); }
 function leaveCard(b, rules){
  const pct=b.allowance? b.remaining/b.allowance*100 : 0;
  return `<div class="card"><div class="card-h"><h3>Leave — ${ymLabel(b.ym)}</h3>${b.pending?chip('PENDING'):''}</div>
@@ -291,7 +302,7 @@ function leaveCard(b, rules){
 function attTable(rows, showEmp){
  if(!rows.length) return `<div class="empty">No attendance records.</div>`;
  return `<div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Date</th>${showEmp?'<th>Employee</th>':''}<th>Check-In</th><th>Check-Out</th><th>Status</th><th>Admin</th></tr></thead><tbody>
- ${rows.map(r=>`<tr><td data-l="Date"><b>${niceDate(r.date)}</b></td>${showEmp?`<td data-l="Employee">${esc(r.name)}</td>`:''}<td data-l="Check-In">${fmt12(r.in)}</td><td data-l="Check-Out">${fmt12(r.out)}</td><td data-l="Status">${chip(r.status)}</td><td data-l="Admin">${confChip(r)||'—'}</td></tr>`).join('')}
+ ${rows.map(r=>`<tr><td data-l="Date"><b>${niceDate(r.date)}</b></td>${showEmp?`<td data-l="Employee">${esc(r.name)}</td>`:''}<td data-l="Check-In">${fmt12(r.in)}</td><td data-l="Check-Out">${fmt12(r.out)}</td><td data-l="Status">${chip(r.status)}${r.fee?` <small class="neg" style="white-space:nowrap">− ${lkr(r.fee)}</small>`:''}</td><td data-l="Admin">${confChip(r)||'—'}</td></tr>`).join('')}
  </tbody></table></div>`;
 }
 function breakdown(p){
@@ -304,7 +315,7 @@ function breakdown(p){
  return `<div>
  ${row(1,'Basic Salary',lkr(p.basic),'',basicSub)}
  ${row(2,'Full-Day Attendance Deductions',neg(p.absentDed),p.absentDed?'neg':'',`${p.absentDays.length} day(s) × ${lkr(R.full)}`)}
- ${row(3,'Half-Day Attendance Deductions',neg(p.halfDed),p.halfDed?'neg':'',`${p.halfDays.length} day(s) × ${lkr(R.half)}`)}
+ ${row(3,'Late / Early Deductions',neg(p.halfDed),p.halfDed?'neg':'',`${p.halfDays.length} day(s) · ${lkr(p.lateRate!=null?p.lateRate:200)} per hour, counted by the minute`)}
  ${row(4,'Extra Full-Day Leave Deductions',neg(p.extraFullDed),p.extraFullDed?'neg':'',`${p.extraFull.length} day(s) × ${lkr(R.full)}`)}
  ${row(5,'Extra Half-Day Leave Deductions',neg(p.extraHalfDed),p.extraHalfDed?'neg':'',`${p.extraHalf.length} × ${lkr(R.half)}`)}
  ${row(6,'Unused Leave Bonus','+ '+lkr(p.bonus),'pos',`${p.unused} unused day(s) × ${lkr(R.full)}`)}
@@ -313,7 +324,7 @@ function breakdown(p){
  <div class="bd-net"><span>8. Net Salary</span><b>${lkr(p.payable)}</b></div>
  ${p.carryOut?`<div class="note err mt">${ic('alert',18)}<span>Deductions are ${lkr(p.carryOut)} more than this month's salary. This balance will be deducted next month.</span></div>`:''}
  <details class="det" open><summary>How this was calculated</summary>
-  <h4>Half-day attendance (${p.halfDays.length})</h4>${li(p.halfDays,d=>`<li>${niceDate(d)}</li>`)}
+  <h4>Late / early days (${p.halfDays.length})</h4>${p.lateList?li(p.lateList,x=>`<li>${niceDate(x.date)} — ${x.late?'late '+minTxt(x.late):''}${x.late&&x.early?', ':''}${x.early?'left '+minTxt(x.early)+' early':''} → − ${lkr(x.fee)}</li>`):li(p.halfDays,d=>`<li>${niceDate(d)}</li>`)}
   ${p.covered&&p.covered.length?`<h4>Not deducted — already covered by approved leave (${p.covered.length})</h4>${li(p.covered,d=>`<li>${niceDate(d)}</li>`)}`:''}
   <h4>Full-day absences marked by admin (${p.absentDays.length})</h4>${li(p.absentDays,d=>`<li>${niceDate(d)}</li>`)}
   <h4>Approved leave — ${p.used} of ${R.leave} days used, ${p.unused} remaining</h4>${li(p.leaves,l=>`<li>${niceDate(l.date)} — ${l.type==='FULL'?'Full day':'Half day'}${extra.has(l.date)?' <b class="neg">(beyond allowance)</b>':''}</li>`)}
@@ -331,16 +342,17 @@ const EV = {
   if(!rec||(!rec.in&&rec.type!=='ABSENT')) main=`<button class="circle-btn in" onclick="doCheckIn('${R.inCut}')">${ic('login',42)}<span>CHECK IN</span></button>`;
   else if(rec.type==='ABSENT'){ ring='bad'; main=`<div class="circle-done bad">${ic('alert',42)}<span>Absent</span></div>`; }
   else if(!rec.out){ ring='out'; main=`<button class="circle-btn out" onclick="doCheckOut('${R.outCut}')">${ic('logout',42)}<span>CHECK OUT</span></button>`; }
-  else { ring='done'; main=`<div class="circle-done">${ic('check',46)}<span>${st==='HALF'?'Half Day':'Full Day'}</span></div>`; }
+  else { ring='done'; main=`<div class="circle-done">${ic('check',46)}<span>${rec.fee?'− '+lkr(rec.fee):'On time'}</span></div>`; }
   const pill = !rec||(!rec.in&&rec.type!=='ABSENT') ? (d.leaveToday==='FULL'?'On leave today':'Not checked in yet') : rec.type==='ABSENT'?'Marked absent' : !rec.out ? 'Checked in at '+fmt12(rec.in) : fmt12(rec.in)+' – '+fmt12(rec.out)+(rec.autoOut?' (auto)':'');
   return `<div class="u10">
   <div class="u10-head"><div><b>${greet()}, ${esc(d.name)}</b><small>${longToday()}</small></div></div>
   ${notifBanner()}
   ${autoOutCards(d.autoOut)}
+  ${lossBox(d)}
   <div class="u10-clock" id="clk">${clockNow()}</div>
   <div class="u10-pill">${esc(pill)} ${confChip(rec)}</div>
   <div class="u10-ring ${ring}">${main}</div>
-  <div class="u10-rule">Full day: in by ${fmt12(R.inCut)} · out ${fmt12(R.outCut)} or later<br>📍 Location is checked — be at the shop</div>
+  <div class="u10-rule">${rec&&rec.in?esc(recFeeTxt(rec))+'<br>':''}In by ${fmt12(R.inCut)} · out ${fmt12(R.outCut)} or later · late/early ${lkr(R.lateRate!=null?R.lateRate:200)} per hour<br>📍 Location is checked — be at the shop</div>
   <div class="u10-stats">
    <a class="u10-stat" onclick="go('leave')"><b style="color:var(--brand)">${b.remaining}</b><span>Leave left of ${b.allowance}</span></a>
    <a class="u10-stat" onclick="go('history')"><b class="${b.extra?'neg':'pos'}">${b.extra?'− '+(b.extra*R.full).toLocaleString('en-US'):'+'+(b.remaining*R.full).toLocaleString('en-US')}</b><span>${b.extra?'Extra leave':'Leave bonus'}</span></a>
@@ -353,7 +365,7 @@ const EV = {
     ${d.history.length?d.history.map(h=>`<div class="kv" style="cursor:pointer" onclick="S.myYM='${h.ym}';go('salary')"><span>${ymLabel(h.ym)}</span><b>${lkr(h.payable)}</b></div>`).join(''):'<div class="empty">No finalized salary yet.</div>'}</div>
   </div></div>`; },
  attendance(){ const d=S.d, full=d.rows.filter(r=>r.status==='FULL').length, half=d.rows.filter(r=>r.status==='HALF').length;
-  return `${autoOutCards((d.rows||[]).filter(r=>r.autoOut&&!r.outConfirmed))}<div class="grid g2 ${(d.rows||[]).some(r=>r.autoOut&&!r.outConfirmed)?'mt':''}">${checkCard(d.today,d.rules)}<div class="grid g4" style="align-content:start">${statCard('check','c-green',full,'Full days')}${statCard('half','c-amber',half,'Half days')}${statCard('calendar','c-indigo',d.rows.length,'Days recorded')}</div></div>
+  return `${autoOutCards((d.rows||[]).filter(r=>r.autoOut&&!r.outConfirmed))}<div class="grid g2 ${(d.rows||[]).some(r=>r.autoOut&&!r.outConfirmed)?'mt':''}">${checkCard(d.today,d.rules)}<div class="grid g4" style="align-content:start">${statCard('check','c-green',full,'Full days')}${statCard('half','c-amber',half,'Late / early days')}${statCard('calendar','c-indigo',d.rows.length,'Days recorded')}</div></div>
   <div class="card mt"><div class="card-h"><h3>My Attendance</h3><select class="input" style="width:auto" onchange="S.myAttYM=this.value;go('attendance')">${monthOptions(S.myAttYM)}</select></div>${attTable(d.rows)}
   <div class="hint">${ic('lock',15)}<span>Attendance cannot be changed after it is submitted. If something is wrong, tell the admin.</span></div></div>`; },
  leave(){ const d=S.d;
@@ -416,7 +428,7 @@ const AV = {
   <div class="grid g4 mt">
    ${statCard('users','c-indigo',d.totalEmployees,'Total Employees')}
    ${statCard('check','c-green',d.present+' / '+d.totalEmployees,'Present Today')}
-   ${statCard('half','c-amber',d.halfToday,'Half-Day Today')}
+   ${statCard('half','c-amber',d.halfToday,'Late / Early Today')}
    ${statCard('bell','c-red',d.toConfirm,'Attendance to Confirm')}
    ${statCard('calendar','c-violet',d.pendingLeaveCount,'Pending Leave Requests')}
    ${statCard('calcheck','c-teal',d.approvedThisMonth,'Approved Leaves (month)')}
@@ -443,7 +455,7 @@ const AV = {
    ${d.pendingDates.length?`<div class="note warn" style="margin-bottom:14px">${ic('alert',18)}<span>Other days need confirmation or correction: ${d.pendingDates.map(x=>`<a class="link" onclick="S.attDate='${x}';go('attendance')">${shortDate(x)}</a>`).join(', ')}</span></div>`:''}
    <div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Employee</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Admin</th><th class="right">Actions</th></tr></thead><tbody>
    ${d.list.map(x=>{ const r=x.rec, can=!x.locked; return `<tr><td data-l="Employee"><div class="row">${avatar(x.name)}<div><b>${esc(x.name)}</b>${x.leave?`<div class="muted" style="font-size:12px">Approved leave (${x.leave==='FULL'?'full':'half'})</div>`:''}</div></div></td>
-    <td data-l="Check-In">${fmt12(r&&r.in)}${r&&r.inLoc?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.inLoc.split('· ')[1]||r.inLoc)}</div>`:''}</td><td data-l="Check-Out">${fmt12(r&&r.out)}${r&&r.autoOut?`<div style="font-size:11.5px;font-weight:700;color:${r.outConfirmed==='EDITED'?'#b45309':r.outConfirmed?'#15803d':'#b91c1c'}">Auto · ${r.outConfirmed==='EDITED'?'changed by employee':r.outConfirmed?'employee confirmed':'waiting for employee'}</div>`:''}${r&&r.outLoc&&!r.autoOut?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.outLoc.split('· ')[1]||r.outLoc)}</div>`:''}</td><td data-l="Status">${chip(statusOf(r))}</td><td data-l="Admin">${confChip(r)||'—'}</td>
+    <td data-l="Check-In">${fmt12(r&&r.in)}${r&&r.inLoc?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.inLoc.split('· ')[1]||r.inLoc)}</div>`:''}</td><td data-l="Check-Out">${fmt12(r&&r.out)}${r&&r.autoOut?`<div style="font-size:11.5px;font-weight:700;color:${r.outConfirmed==='EDITED'?'#b45309':r.outConfirmed?'#15803d':'#b91c1c'}">Auto · ${r.outConfirmed==='EDITED'?'changed by employee':r.outConfirmed?'employee confirmed':'waiting for employee'}</div>`:''}${r&&r.outLoc&&!r.autoOut?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.outLoc.split('· ')[1]||r.outLoc)}</div>`:''}</td><td data-l="Status">${chip(statusOf(r))}${r&&r.fee?`<div class="neg" style="font-size:12px;font-weight:700">${esc(recFeeTxt(r))}</div>`:''}</td><td data-l="Admin">${confChip(r)||'—'}</td>
     <td data-l="Actions" class="right"><div class="row" style="justify-content:flex-end;gap:6px">
     ${!can?`<span class="chip c-slate">${ic('lock',12)} Salary finalized</span>`:`
     ${r&&r.confirm!=='CONFIRMED'&&(r.status==='FULL'||r.status==='HALF')?`<button class="btn btn-green btn-sm" onclick="confirmIds(['${esc(r.id)}'])">${ic('check',15)} Confirm</button>`:''}
@@ -699,7 +711,7 @@ async function autoOk(id){ if(await run('emp.confirmAutoOut',{id,ok:true},'Thank
 function autoEdit(id,inT,outT,date){
  modal(`<h3>Your real check-out time</h3><p class="muted">${niceDate(date)} · checked in ${fmt12(inT)}</p>
  <div class="field mt"><label for="aoTime">I left at</label><input id="aoTime" type="time" class="input" min="${inT}" max="${outT}" value="${outT}"></div>
- <p class="muted" style="font-size:12.5px">Between ${fmt12(inT)} and ${fmt12(outT)}. Before ${fmt12((S.d&&S.d.rules&&S.d.rules.outCut)||'17:00')} counts as a Half Day. The admin will check it.</p>
+ <p class="muted" style="font-size:12.5px">Between ${fmt12(inT)} and ${fmt12(outT)}. Every minute before ${fmt12((S.d&&S.d.rules&&S.d.rules.outCut)||'17:00')} is deducted (${lkr(lateRules().rate)} per hour). The admin will check it.</p>
  <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="autoSave('${id}')">Save</button></div>`); }
 async function autoSave(id){ const t=v('aoTime'); if(!t) return toast('Choose a time.','err'); if(await run('emp.confirmAutoOut',{id,time:t},'Check-out time saved')){ closeModal(); reload(); } }
 
@@ -821,7 +833,7 @@ function sendWhatsApp(){
  const L=(k,v)=>k+': '+v, neg=x=>x?'− '+lkr(x):lkr(0);
  const lines=['*R.G.H Online Shop — Payslip*','*'+ymLabel(p.ym)+'* · '+p.name+(p.status==='FINALIZED'?'':' (estimate)'),'',
   L('Basic salary',lkr(p.basic)), L('Unused leave bonus','+ '+lkr(p.bonus)+' ('+p.unused+' day(s))'),
-  p.absentDed?L('Full-day deductions',neg(p.absentDed)+' ('+p.absentDays.length+')'):null, p.halfDed?L('Half-day deductions',neg(p.halfDed)+' ('+p.halfDays.length+')'):null,
+  p.absentDed?L('Full-day deductions',neg(p.absentDed)+' ('+p.absentDays.length+')'):null, p.halfDed?L('Late / early',neg(p.halfDed)+' ('+p.halfDays.length+' day(s))'):null,
   p.extraFullDed?L('Extra leave (full)',neg(p.extraFullDed)):null, p.extraHalfDed?L('Extra leave (half)',neg(p.extraHalfDed)):null,
   p.loanTotal?L('Loans / advances',neg(p.loanTotal)):null, p.carryIn?L('From last month',neg(p.carryIn)):null,
   '———————', '*'+L('Net salary',lkr(p.payable))+'*', p.carryOut?'Balance to next month: '+lkr(p.carryOut):null, '', 'Leave used: '+p.used+' of '+p.rules.leave].filter(x=>x!==null);
