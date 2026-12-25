@@ -2,7 +2,7 @@
    Caches only the app screens (HTML/CSS/JS/icons) so the app opens fast.
    Data (attendance, leave, salary, chat) is NEVER cached: it always needs internet.
    Also shows phone notifications (Firebase Cloud Messaging) when the app is closed. */
-const CACHE = 'rgh-app-v3';
+const CACHE = 'rgh-app-v4';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-64.png'];
 try { importScripts('./config.js'); } catch (e) {}
@@ -21,9 +21,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // API calls go straight to the network
-  e.respondWith(fetch(e.request).then(res => {                                // network first, so updates appear at once
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {       // network first (always re-checked), so updates appear at once
     const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res;
-  }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
 });
 self.addEventListener('notificationclick', e => {
   const n = e.notification; n.close();
