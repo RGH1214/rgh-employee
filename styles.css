@@ -233,3 +233,20 @@ body.offline .offline-bar{display:block}
 .cal-e{font-size:11px;font-weight:700;border-radius:6px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal-e.ok{background:#dcfce7;color:#166534}.cal-e.pend{background:#fef3c7;color:#92400e}.cal-e.mine{box-shadow:inset 0 0 0 1.5px currentColor}
 @media(max-width:720px){.cal-c{min-height:58px;padding:3px 2px}.cal-e{font-size:9.5px;padding:0 3px}.u10-clock{font-size:46px}}
+
+/* ---------------- festival themes (auto by date; admin can turn OFF) ---------------- */
+.fest-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.fest-layer span{position:absolute;top:-40px;opacity:.75;animation-name:festFall;animation-timing-function:linear;animation-iteration-count:infinite;filter:drop-shadow(0 1px 1px rgba(0,0,0,.15))}
+@keyframes festFall{0%{transform:translate(0,-40px) rotate(0)}50%{transform:translate(18px,50vh) rotate(180deg)}100%{transform:translate(-10px,105vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.fest-layer{display:none}}
+.fest-banner{margin:0 0 14px;padding:11px 14px;border-radius:14px;font-weight:700;font-size:14.5px;text-align:center;color:#fff;box-shadow:var(--sh);position:relative;z-index:1}
+.login-card .fest-banner{margin:-6px 0 14px}
+body.fest-xmas{--brand:#b91c1c;--violet:#15803d}
+body.fest-xmas .fest-banner{background:linear-gradient(135deg,#b91c1c,#15803d)}
+body.fest-xmas .fest-layer span{color:#93c5fd}
+body.fest-newyear{--brand:#1e3a8a;--violet:#b45309}
+body.fest-newyear .fest-banner{background:linear-gradient(135deg,#1e3a8a,#b45309)}
+body.fest-avurudu{--brand:#c2410c;--violet:#15803d}
+body.fest-avurudu .fest-banner{background:linear-gradient(135deg,#ea580c,#ca8a04 55%,#15803d)}
+body.fest-vesak{--brand:#a16207;--violet:#c2410c}
+body.fest-vesak .fest-banner{background:linear-gradient(135deg,#ca8a04,#ea580c);color:#fff}
