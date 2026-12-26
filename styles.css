@@ -389,3 +389,14 @@ img.av.avp{object-fit:cover;background:#e2e8f0;padding:0}
 .mp-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7;font-size:14px}
 .mp-row small{display:block;font-size:12px;color:#64748b}.mp-row b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .mp-row.tot{border-bottom:0;font-weight:700;font-size:15px}.mp-row.tot b{color:#15803d}
+
+/* bonus celebration */
+.bc-trophy{font-size:66px;line-height:1;animation:bcBounce 1.2s ease-out both}
+@keyframes bcBounce{0%{transform:scale(.2) rotate(-25deg);opacity:0}55%{transform:scale(1.25) rotate(8deg);opacity:1}75%{transform:scale(.92)}100%{transform:scale(1)}}
+.bc-list{margin:14px 0 8px;display:grid;gap:8px}
+.bc-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:linear-gradient(90deg,#fef3c7,#dcfce7);font-size:14px;text-align:left;animation:bcIn .6s ease-out both}
+.bc-row b{color:#15803d;font-size:16px;white-space:nowrap}
+@keyframes bcIn{from{transform:translateY(14px) scale(.9);opacity:0}to{transform:none;opacity:1}}
+.bc-tot{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#475569;margin-top:6px;animation:bcIn .6s 1.3s ease-out both}
+.bc-tot b{font-size:26px;color:#15803d}
+.mp-row.mp-bonus{background:linear-gradient(90deg,rgba(254,243,199,.7),rgba(220,252,231,.7),rgba(254,243,199,.7));background-size:200% 100%;animation:sh 3s linear infinite;border-radius:10px;padding-left:8px;padding-right:8px}
