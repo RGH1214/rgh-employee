@@ -257,14 +257,14 @@ function loginView(){
  <p class="center muted">Sign in to your account</p>
  ${notSet?`<div class="note err" style="margin-bottom:14px">${ic('alert',18)}<span>Not connected: put the Web App URL in <b>config.js</b>.</span></div>`:''}
  <div class="field"><label for="lu">Username</label><div class="inp-ic">${ic('user',18)}<input id="lu" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="e.g. NETHMAL"></div></div>
- <div class="field"><label for="lp">Password</label><div class="inp-ic">${ic('lock',18)}<input id="lp" type="password" autocomplete="current-password" placeholder="••••••••"><button type="button" class="eye" onclick="const p=document.getElementById('lp');p.type=p.type==='password'?'text':'password'" aria-label="Show password">${ic('eye',18)}</button></div></div>
+ <div class="field"><label for="lp">Password</label><div class="inp-ic">${ic('lock',18)}<input id="lp" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="••••••••"><button type="button" class="eye" onclick="const p=document.getElementById('lp');p.type=p.type==='password'?'text':'password'" aria-label="Show password">${ic('eye',18)}</button></div></div>
  <button class="btn btn-primary btn-block" type="button" onclick="doLogin()" style="padding:14px">${ic('login',18)} Sign In</button>
  ${S.installEvt?`<button class="btn btn-ghost btn-block install-btn" onclick="installApp()">${ic('phone',18)} Install App on this phone</button>`:''}
  <p class="center" style="font-size:13px;margin-top:16px"><a class="link" onclick="forgotDlg()">Password එක අමතක වුණාද?</a></p>
  </div></div>`;
 }
 async function doLogin(){
- const u=(v('lu')||'').trim(), p=v('lp')||'';
+ const u=(v('lu')||'').trim(), p=(v('lp')||'').trim();
  if(!u||!p) return toast('Enter your username and password.','err');
  try{ const r=await api('login',{username:u,password:p,device:devId(),ua:navigator.userAgent.slice(0,200)}); saveSession(r.token,r.user); S.page=r.user.mustChange?'password':'dashboard'; S.counts={leaves:0,att:0}; render(); festRefresh(); toast('Welcome, '+r.user.name,'ok'); loadPage(); startSync(); enablePush(true); }
  catch(e){ if(e.code==='DEVICE') return deviceBlocked(e.message); toast(e.message,'err'); }
