@@ -306,7 +306,7 @@ getLoc = function(maxWait, goodAcc){ maxWait=maxWait||10000; goodAcc=goodAcc||50
   const finish=(err)=>{ if(done) return; done=true; try{ navigator.geolocation.clearWatch(id); }catch(e){} clearTimeout(t); busy(false); best?ok(best):bad(err||new Error('Could not get your location. Turn on GPS and try again.')); };
   const t=setTimeout(()=>finish(),maxWait);
   id=navigator.geolocation.watchPosition(p=>{ const r={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}; if(!best||r.acc<best.acc) best=r; if(best.acc<=goodAcc) finish(); },
-   e=>{ if(e.code===1) finish(new Error('Location is blocked. Allow it: Chrome ⋮ → Settings → Site settings → Location → allow this app. Also turn on phone GPS.')); },
+   e=>{ if(e.code===1) finish(Object.assign(new Error('Location is blocked. Allow it: Chrome ⋮ → Settings → Site settings → Location → allow this app. Also turn on phone GPS.'),{blocked:true})); },
    {enableHighAccuracy:true,timeout:maxWait,maximumAge:0});
  }); };
 
@@ -555,3 +555,23 @@ async function bGiveSave(){ const amount=Number(v('bgAmt')), note=(v('bgNote')||
  const r=await run('adm.budgetGive',{amount,note}); if(!r) return; closeModal(); toast('දුන්නා. IMESHA ට කිව්වා ✓','ok'); reload(); }
 const _showFreshB = showFresh;
 showFresh = function(n){ _showFreshB(n); if(n && n.page==='budget' && S.page==='budget' && !document.hidden) setTimeout(reload,400); };
+
+/* ---------------- location blocked: step-by-step help (iPhone and Android) ---------------- */
+const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+function locHelp(){
+ const steps = isIOS() ? [
+  'iPhone එකේ <b>Settings</b> ඇරලා <b>Privacy &amp; Security</b> → <b>Location Services</b> → උඩම තියෙන එක <b>ON</b> කරන්න.',
+  'ඒ පිටුවේම පල්ලෙහාට ගිහින් <b>Safari Websites</b> ඔබලා <b>While Using the App</b> තෝරන්න. <b>Precise Location</b> එකත් <b>ON</b> කරන්න.',
+  'ආයෙත් <b>Settings</b> → <b>Apps</b> → <b>Safari</b> → පල්ලෙහාට ගිහින් <b>Location</b> → <b>Allow</b> (නැත්නම් <b>Ask</b>) තෝරන්න.',
+  'App එක සම්පූර්ණයෙන් වහලා (පල්ලෙහා ඉඳන් උඩට swipe කරලා අයින් කරලා) ආයේ open කරලා <b>Check In</b> ඔබන්න. Location අහනකොට <b>Allow</b> ඔබන්න.'
+ ] : [
+  'Phone එකේ උඩ ඉඳන් පල්ලෙහාට swipe කරලා <b>Location / GPS</b> එක <b>ON</b> කරන්න.',
+  '<b>Chrome</b> ඇරලා ⋮ → <b>Settings</b> → <b>Site settings</b> → <b>Location</b> → <b>rgh1214.github.io</b> → <b>Allow</b>.',
+  'App එක වහලා ආයේ open කරලා <b>Check In</b> ඔබන්න.'
+ ];
+ modal(`<h3>📍 Location එක block වෙලා</h3><p class="muted">Check in කරන්න phone එකේ location ඕන. මේ පියවර කරන්න:</p>
+ <ol class="loc-steps">${steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+ ${isIOS()?`<div class="hint">${ic('info',15)}<span>ඒත් හරි ගියේ නැත්නම්: Safari එකෙන් <b>rgh1214.github.io/rgh-employee</b> ඇරලා address bar එකේ <b>aA</b> → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.</span></div>`:''}
+ <div class="acts"><button class="btn btn-primary" onclick="closeModal()">හරි</button></div>`); }
+const _withLoc0 = withLoc;
+withLoc = async function(fn){ let loc; try{ loc=await getLoc(); }catch(e){ if(e && e.blocked) return locHelp(); return toast(e.message,'err'); } return fn(loc); };
