@@ -92,13 +92,16 @@ function clearSession(){ PC={}; S.prefetched=false; S.token=''; S.user=null; S.d
 /* ---------------- server calls ---------------- */
 let loadCount = 0;
 function busy(on){ loadCount += on?1:-1; document.getElementById('load').classList.toggle('show', loadCount>0); }
-async function api(action, data={}, quiet=false){
+let PLD = {};   // page -> the one server read that fills it (so a change can bring the fresh page back in the same trip)
+async function api(action, data={}, quiet=false, thenReq=null){
+ if(S.thenRes && S.thenRes.action===action && S.thenRes.dj===JSON.stringify(data) && Date.now()-S.thenRes.at<8000){ const d=S.thenRes.d; S.thenRes=null; return d; }
+ const recE = S.rec ? {action,data} : null; if(recE) S.rec.push(recE);
  if(!API || API.indexOf('PASTE_')===0) throw Object.assign(new Error('The app is not connected yet. Put the Web App URL in config.js.'),{code:'CONFIG'});
  if(!navigator.onLine) throw Object.assign(new Error('No internet connection. Please connect and try again.'),{code:'OFFLINE'});
  const q = quiet || S.quietLoad; if(!q) busy(true);
  let j;
  try{
-  const res = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:S.token,data}),redirect:'follow'});
+  const res = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(thenReq?{action,token:S.token,data,then:thenReq}:{action,token:S.token,data}),redirect:'follow'});
   j = await res.json();
  }catch(e){ throw Object.assign(new Error('Could not reach the server. Check your internet and try again.'),{code:'NETWORK'}); }
  finally{ if(!q) busy(false); }
@@ -107,10 +110,12 @@ async function api(action, data={}, quiet=false){
   if(j.code==='MUST_CHANGE' && S.user){ S.user.mustChange=true; saveSession(S.token,S.user); S.page='password'; render(); }
   throw Object.assign(new Error(j.error||'Something went wrong.'),{code:j.code});
  }
+ if(thenReq && j.then!==undefined && j.then!==null) S.thenRes={action:thenReq.action,dj:JSON.stringify(thenReq.data||{}),d:j.then,at:Date.now()};
+ if(recE && j.data && typeof j.data==='object') recE.keys=Object.keys(j.data).join();
  return j.data;
 }
 /** Run an action, show the error as a toast, return null on failure. */
-async function run(action,data,okMsg){ try{ const r=await api(action,data); PC={}; if(okMsg) toast(okMsg,'ok'); return r; }catch(e){ if(e.code!=='AUTH') toast(e.message,'err'); return null; } }
+async function run(action,data,okMsg){ try{ const pl=PLD[pageKey()]; const r=await api(action,data,false,pl?{action:pl.action,data:pl.data||{}}:null); PC={}; if(okMsg) toast(okMsg,'ok'); return r; }catch(e){ if(e.code!=='AUTH') toast(e.message,'err'); return null; } }
 
 /* ---------------- UI helpers ---------------- */
 function toast(msg, kind=''){ const t=document.createElement('div'); t.className='toast '+kind; t.innerHTML=(kind==='ok'?ic('check',18):kind==='err'?ic('alert',18):ic('info',18))+'<span>'+esc(msg)+'</span>'; document.getElementById('toast').appendChild(t); setTimeout(()=>t.remove(),kind==='err'?5000:3200); }
@@ -143,7 +148,7 @@ function getLoc(){ return new Promise((ok,bad)=>{
  busy(true);
  navigator.geolocation.getCurrentPosition(
   p=>{ busy(false); ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}); },
-  e=>{ busy(false); bad(new Error(e.code===1?'Location is blocked. Allow it: Chrome ⋮ → Settings → Site settings → Location → allow this app. Also turn on phone GPS.':e.code===3?'Could not get your location in time. Turn on GPS and try again.':'Could not get your location. Turn on GPS and try again.')); },
+  e=>{ busy(false); bad(e.code===1?Object.assign(new Error('Location is blocked. Allow it: Chrome ⋮ → Settings → Site settings → Location → allow this app. Also turn on phone GPS.'),{blocked:true}):new Error(e.code===3?'Could not get your location in time. Turn on GPS and try again.':'Could not get your location. Turn on GPS and try again.')); },
   {enableHighAccuracy:true,timeout:20000,maximumAge:0});
 }); }
 const mapLink = (lat,lng) => `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`;
@@ -194,7 +199,7 @@ async function loadPage(bg){
  if(!P.load){ S.d={}; render(); return; }
  let same=false;
  if(bg) S.quietLoad=true;
- try{ const d=await P.load(); if(my!==S.seq) return; const js=JSON.stringify(d); same = bg && PC[key]===js; if(!NO_CACHE[S.page]) PC[key]=js; if(!same && bg && typing()) return; S.d=d; }
+ try{ S.rec=[]; let pr; try{ pr=P.load(); } finally{ var rec=S.rec; S.rec=null; } const d=await pr; if(rec.length===1 && d && typeof d==='object' && rec[0].keys===Object.keys(d).join()) PLD[key]=rec[0]; else delete PLD[key]; if(my!==S.seq) return; const js=JSON.stringify(d); same = bg && PC[key]===js; if(!NO_CACHE[S.page]) PC[key]=js; if(!same && bg && typing()) return; S.d=d; }
  catch(e){ if(my!==S.seq) return; if(e.code==='AUTH'||e.code==='MUST_CHANGE') return; if(bg) return; S.d={__error:e.message}; }
  finally{ if(bg) S.quietLoad=false; }
  if(S.user && S.user.role==='ADMIN' && S.d){
