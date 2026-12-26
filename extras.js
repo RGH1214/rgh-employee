@@ -847,10 +847,10 @@ setInterval(()=>{ const el=document.getElementById('graceT'); if(!el) return; co
 function stayActive(){ const d=S.d; if(!d||!d.stay||d.flex) return null; const rec=d.rec||d.today; if(!rec||typeof rec!=='object'||!rec.in||rec.out||rec.type==='ABSENT') return null; return toMin(nowHM())<toMin(d.stay.until)?d.stay:null; }
 const _evDashS = EV.dashboard;
 EV.dashboard = function(){ const h=_evDashS(), s=stayActive(); if(!s) return h;
- return injectTop(h, `<div class="stay-box">🕔 <b>අද ${fmt12(s.until)} දක්වා ඉන්න</b><small>අද වැඩ තියෙනවා. ${fmt12(s.until)} ට කලින් check out කළොත් මේ මාසේ perfect bonus එක නැති වෙනවා.</small></div>`); };
+ return injectTop(h, `<div class="stay-box">🕔 <b>අද ${fmt12(s.until)} දක්වා ඉන්න</b><small>අද වැඩ තියෙනවා. කරුණාකර ${fmt12(s.until)} දක්වා shop එකේ ඉඳලා ඊට පස්සේ check out කරන්න.</small></div>`); };
 const _doOutS = doCheckOut;
 doCheckOut = function(cut){ const s=stayActive(); if(!s) return _doOutS(cut);
- return confirmDlg('අද '+fmt12(s.until)+' දක්වා ඉන්න කිව්වා',`දැන් check out කළොත් <b class="neg">මේ මාසේ perfect bonus එක නැති වෙනවා.</b> තාමත් check out කරන්නද?`,'ඔව්, check out',()=>_doOutS(cut),true); };
+ return confirmDlg('අද '+fmt12(s.until)+' දක්වා ඉන්න කිව්වා',`අද වැඩ තියෙනවා. කරුණාකර <b>${fmt12(s.until)}</b> දක්වා ඉඳලා check out කරන්න. තාමත් දැන්ම check out කරන්නද?`,'ඔව්, check out',()=>_doOutS(cut),true); };
 const _avDashS = AV.dashboard;
 AV.dashboard = function(){ const d=S.d, h=_avDashS(); if(!d||!d.stayAt) return h; const until=d.stay?d.stay.until:d.stayAt, past=toMin(nowHM())>=toMin(until);
  if(!d.stay && past) return h;
