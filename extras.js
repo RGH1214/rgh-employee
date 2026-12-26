@@ -1,0 +1,299 @@
+/* RGH Employee Management — extra features (profile photos, overtime, bonuses, stars, birthdays,
+   stickers, notices, tasks, monthly calendar, payslip, one phone per person, forgot password).
+   Loaded after app.js; it adds to the pages and views defined there. */
+
+Object.assign(ICONS, {
+ star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+ task:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
+ notice:'<path d="M4 9v6h3l6 4V5L7 9z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+ smile:'<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+ month:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2"/>'
+});
+
+/* ---------------- one phone per person ---------------- */
+function devId(){ let d=store.get('rgh_dev'); if(!d||!/^[A-Za-z0-9_-]{16,64}$/.test(d)){ const a=new Uint8Array(18); crypto.getRandomValues(a); d=Array.from(a,b=>'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[b%64]).join(''); store.set('rgh_dev',d); } return d; }
+function deviceBlocked(msg){ modal(`<div class="center"><div style="font-size:50px;line-height:1">📱</div><h3 class="mt">මේ phone එකෙන් login වෙන්න බෑ</h3>
+ <p class="muted">ඔබේ account එක වෙන phone එකකට සම්බන්ධ කරලා තියෙන්නේ. Admin ට request එකක් ගියා. Admin approve කළාම මේ phone එකෙන් ආයෙ login වෙන්න.</p>
+</div><div class="acts"><button class="btn btn-primary" onclick="closeModal()">හරි</button></div>`); }
+function forgotDlg(){ const u=(document.getElementById('lu')||{}).value||''; modal(`<h3>🔑 Password එක අමතක වුණාද?</h3><p class="muted">ඔබේ username එක දාන්න. Admin ට පණිවිඩයක් යනවා. Admin ඔබට අලුත් තාවකාලික password එකක් දෙයි.</p>
+ <div class="field mt"><label for="fgU">Username</label><input id="fgU" class="input" value="${esc(u)}" autocapitalize="characters" style="text-transform:uppercase"></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="sendForgot()">Admin ට කියන්න</button></div>`); }
+async function sendForgot(){ const u=(v('fgU')||'').trim(); if(!u) return toast('Username එක දාන්න.','err'); try{ await api('forgot',{username:u}); modal(`<div class="center"><div style="font-size:46px">✅</div><h3 class="mt">Admin ට දැනුම් දුන්නා</h3><p class="muted">Admin ඔබේ password එක reset කරලා අලුත් එකක් දෙයි.</p></div><div class="acts"><button class="btn btn-primary" onclick="closeModal()">හරි</button></div>`); }catch(e){ toast(e.message,'err'); } }
+
+/* ---------------- profile photos ---------------- */
+window.PHOTOS = {};
+(function(){ try{ const c=JSON.parse(store.get('rgh_photos')||'null'); if(c&&c.byName) PHOTOS=c.byName; }catch(e){} })();
+let photoBusy=false;
+async function loadPhotoMap(force){
+ if(!S.token||photoBusy) return; photoBusy=true;
+ try{ let c={}; try{ c=JSON.parse(store.get('rgh_photos')||'{}')||{}; }catch(e){}
+  const r=await api('photos',{ver:force?'':(c.ver||'')},true);
+  if(!r.same){ const by={}; Object.keys(r.map||{}).forEach(id=>{ const n=(r.names||{})[id]; if(n) by[n]=r.map[id]; }); PHOTOS=by; store.set('rgh_photos',JSON.stringify({ver:r.ver,byName:by})); if(!typing()) render(); }
+ }catch(e){} finally{ photoBusy=false; }
+}
+function squareImage(file,size,maxLen){ return new Promise((ok,bad)=>{ const img=new Image(), url=URL.createObjectURL(file);
+ img.onload=()=>{ const c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d'), s=Math.min(img.width,img.height);
+  g.fillStyle='#fff'; g.fillRect(0,0,size,size); g.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size); URL.revokeObjectURL(url);
+  let q=.85, out=c.toDataURL('image/jpeg',q); while(out.length>maxLen && q>.3){ q-=.1; out=c.toDataURL('image/jpeg',q); } out.length>maxLen?bad(new Error('Photo is too large.')):ok(out); };
+ img.onerror=()=>bad(new Error('Could not open this photo.')); img.src=url; }); }
+async function pickProfilePhoto(inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
+ try{ const data=await squareImage(f,256,58000); const r=await run('profile.photo',{photo:data},'Photo saved 👍'); if(r){ PHOTOS[S.user.name]=data; await loadPhotoMap(true); render(); } }catch(e){ toast(e.message,'err'); } }
+function removeProfilePhoto(){ confirmDlg('Photo එක අයින් කරන්නද?','','අයින් කරන්න',async()=>{ if(await run('profile.photoRemove',{},'Photo removed')){ delete PHOTOS[S.user.name]; await loadPhotoMap(true); render(); } }); }
+
+EV.profile = function(){ const e=S.d, ph=PHOTOS[e.name];
+ const kv=(k,x)=>`<div class="kv"><span>${k}</span><b>${x?esc(x):'<span class="muted">—</span>'}</b></div>`;
+ return `<div class="grid g2" style="align-items:start"><div class="card"><div class="prof-top">
+  <div class="prof-ph">${avatar(e.name,96)}<label class="prof-cam" title="Change photo">${ic('camera',18)}<input type="file" accept="image/*" hidden onchange="pickProfilePhoto(this)"></label></div>
+  <div><h2>${esc(e.name)}</h2><span class="muted">${e.role==='ADMIN'?'Administrator':'Employee'} · ${esc(e.id)}</span>${ph?`<div><a class="link" style="font-size:12.5px" onclick="removeProfilePhoto()">Photo එක අයින් කරන්න</a></div>`:`<div class="muted" style="font-size:12.5px">📷 ඔබන්න photo එකක් දාන්න</div>`}</div></div>
+  <h3 style="margin:16px 0 8px">WhatsApp number</h3>
+  <div class="row" style="flex-wrap:nowrap"><input id="myPhone" class="input" inputmode="tel" placeholder="07X XXX XXXX" value="${e.phone?'0'+esc(e.phone.slice(2)):''}"><button class="btn btn-green" onclick="saveMyPhone()">${ic('whatsapp',18)} Save</button></div>
+  <div class="hint">${ic('info',15)}<span>Payslip එක මේ number එකට එවනවා.</span></div>
+  <h3 style="margin:16px 0 8px">My details</h3>
+  ${kv('Username',e.username)}${e.joinDate?kv('Joined',niceDate(e.joinDate)):''}${kv('NIC',e.nic)}${kv('Birthday',e.birthday?niceDate(e.birthday):'')}${kv('Address',e.address)}${kv('Emergency contact',[e.emName,e.emPhone?'0'+e.emPhone.slice(2):''].filter(Boolean).join(' · '))}
+  <div class="note mt">${ic('info',18)}<span>මේ විස්තර වෙනස් කරන්න admin ට කියන්න.</span></div></div>
+  <div class="card"><h3 style="margin-bottom:12px">Notifications</h3>${('Notification' in window && Notification.permission==='granted')?`<div class="note ok">${ic('check',18)}<span>Notifications are on for this phone.</span></div>`:`<div class="note">${ic('bell',18)}<span>Get chat messages, reminders and approvals as notifications.</span></div><button class="btn btn-primary mt" onclick="enablePush()">${ic('bell',18)} Turn on notifications</button>`}
+  <button class="btn btn-ghost btn-block mt" onclick="go('password')">${ic('key',18)} Change password</button></div></div>`; };
+async function saveMyPhone(){ const r=await run('profile.phone',{phone:v('myPhone')},'WhatsApp number saved'); if(r) reload(); }
+
+/* ---------------- confetti ---------------- */
+function confetti(n){ const box=document.createElement('div'); box.className='confetti'; const cols=['#e3202a','#1a37b8','#16a34a','#f59e0b','#7c3aed','#ec4899','#06b6d4'];
+ for(let i=0;i<(n||90);i++){ const s=document.createElement('i'); s.style.left=Math.random()*100+'%'; s.style.background=cols[i%cols.length]; s.style.animationDelay=(Math.random()*.8)+'s'; s.style.animationDuration=(2.2+Math.random()*1.8)+'s'; s.style.transform='rotate('+Math.random()*360+'deg)'; box.appendChild(s); }
+ document.body.appendChild(box); setTimeout(()=>box.remove(),5000); }
+
+/* ---------------- overtime ---------------- */
+S.otS=null; S.otShown='';
+const otR = () => (S.otS&&S.otS.rules)||{start:'17:30',rate:5,every:30,reply:10,last:'22:00'};
+function otNowMin(){ const d=new Date(); return d.getHours()*60+d.getMinutes()+d.getSeconds()/60; }
+function otLive(){ const R=otR(), st=S.otS; if(!st) return {min:0,pay:0}; const end=st.out?toMin(st.out):Math.min(otNowMin(),toMin(R.last)); const min=Math.max(0,Math.floor(end-toMin(R.start))); return {min,pay:Math.round(min*R.rate)}; }
+function otBox(d){ const rec=d.rec, R=d.ot; if(!rec||!rec.in||!R) return '';
+ if(rec.ot==='YES'){ const L=otLive();
+  return `<div class="ot-box ${rec.out?'done':''}"><div class="ot-t">${rec.out?'✅ අද OT':'⏱️ OT වැඩ කරනවා'} · ${fmt12(R.start)} සිට</div><div class="ot-amt" id="otAmt">+ ${lkr(rec.out?rec.otPay:L.pay)}</div>
+  <div class="ot-s" id="otSub">${minTxt(rec.out?rec.otMin:L.min)} · විනාඩියට ${lkr(R.rate)}${!rec.out&&rec.otNext?' · ඊළඟ ප්‍රශ්නය '+fmt12(rec.otNext):''}</div></div>`; }
+ if(!rec.out && toMin(nowHM())>=toMin(R.start) && d.today===localToday()) return `<div class="ot-box ask"><div class="ot-t">⏱️ ${fmt12(R.start)} පහු වුණා</div><div class="ot-s">OT වැඩ කරනවා නම් හැම විනාඩියකටම ${lkr(R.rate)} ක් එකතු වෙනවා.</div>
+  <div class="row" style="justify-content:center;margin-top:10px;gap:8px"><button class="btn btn-green" onclick="otYes()">ඔව්, OT කරනවා</button><button class="btn btn-ghost" style="background:#fff" onclick="otCheckOut()">නෑ, Check out</button></div></div>`;
+ return ''; }
+function otTickUI(){
+ const a=document.getElementById('otAmt'); if(a && S.otS && !S.otS.out){ const L=otLive(), t='+ '+lkr(L.pay); if(a.textContent!==t){ a.textContent=t; a.classList.remove('bump'); void a.offsetWidth; a.classList.add('bump'); const s=document.getElementById('otSub'); if(s) s.textContent=`${minTxt(L.min)} · විනාඩියට ${lkr(otR().rate)}${S.otS.otNext?' · ඊළඟ ප්‍රශ්නය '+fmt12(S.otS.otNext):''}`; } }
+ const cd=document.getElementById('otCount'); if(cd){ const left=Math.max(0,Math.round((toMin(cd.dataset.mark)+otR().reply-otNowMin())*60)); cd.textContent=Math.floor(left/60)+':'+pad(left%60); if(!left){ closeModal(); S.otShown=''; setTimeout(()=>{ if(S.page==='dashboard') reload(); },70000); } }
+ const st=S.otS; if(!st||!S.user||S.user.role!=='EMPLOYEE'||st.date!==localToday()||!st.in||st.out) return;
+ const R=otR(), mark=st.otAsk||(st.ot==='YES'?st.otNext:R.start); if(!mark) return;
+ const now=otNowMin(); if(now<toMin(mark)||now>toMin(mark)+R.reply) return;
+ if(S.otShown===mark) return; if(document.getElementById('modal').innerHTML && !document.getElementById('otCount')) return;
+ S.otShown=mark; showOtAsk(mark);
+}
+setInterval(otTickUI,1000);
+function showOtAsk(mark){ const st=S.otS, R=otR(), cont=st&&st.ot==='YES', L=otLive(); beep(true); if(navigator.vibrate) try{ navigator.vibrate([300,150,300]); }catch(e){}
+ modal(`<div class="center"><div style="font-size:54px;line-height:1">⏱️</div><h3 class="mt">${cont?'තවම OT වැඩද?':'OT වැඩ කරනවද?'}</h3>
+ <p class="muted">${cont?`මෙතෙක් OT ${minTxt(L.min)} · <b class="pos">+ ${lkr(L.pay)}</b>`:`${fmt12(R.start)} න් පස්සේ හැම විනාඩියකටම ${lkr(R.rate)} ක් ඔබේ පඩියට එකතු වෙනවා.`}</p>
+ <div class="ot-cd">උත්තර දෙන්න <b id="otCount" data-mark="${mark}">${R.reply}:00</b></div>
+ <p class="muted" style="font-size:12.5px">උත්තර නොදුන්නොත් ${fmt12(mark)} ට ඉබේම check-out වෙනවා${cont?' (ඒ වෙලාව දක්වා OT ගෙවනවා)':''}.</p></div>
+ <div class="grid" style="gap:10px;margin-top:14px"><button class="btn btn-green btn-block" style="padding:15px;font-size:16px" onclick="otYes()">💪 ${cont?'ඔව්, තවම වැඩ':'ඔව්, OT වැඩ කරනවා'}</button>
+ <button class="btn btn-ghost btn-block" style="padding:13px" onclick="otCheckOut()">${ic('logout',18)} ${cont?'නෑ, Check out කරන්න':'නෑ, Check out'}</button></div>`); }
+async function otYes(){ const r=await run('emp.otAnswer',{}); if(!r) return; closeModal(); const R=otR(), st=S.otS; const mark=st.otAsk||(st.ot==='YES'?st.otNext:R.start); st.ot='YES'; st.otAsk=''; st.otNext=pad(Math.floor((toMin(mark)+R.every)/60))+':'+pad((toMin(mark)+R.every)%60); toast('OT දිගටම — වැඩ ටික සුපිරි! 💪','ok'); if(S.page==='dashboard') reload(); }
+function otCheckOut(){ closeModal(); const wasOT=S.otS&&S.otS.ot==='YES';
+ withLoc(async loc=>{ const r=await run('emp.checkOut',{location:loc}); if(!r) return; if(S.otS){ S.otS.out=r.out||nowHM(); }
+  if(wasOT||r.otMin){ confetti(120); beep(); modal(`<div class="center ot-done"><div style="font-size:58px;line-height:1">🎉</div><h3 class="mt">නියමයි! අද OT ඉවරයි</h3><div class="ot-amt pop">+ ${lkr(r.otPay||otLive().pay)}</div><p class="muted">OT ${minTxt(r.otMin||otLive().min)} · ${fmt12(r.out)} ට check-out වුණා</p></div><div class="acts"><button class="btn btn-primary" onclick="closeModal()">ස්තූතියි 🙏</button></div>`); }
+  else toast('Checked out — '+recFeeTxt(r),'ok');
+  reload(); }); }
+const _doCheckOut = doCheckOut;
+doCheckOut = function(cut){ if(S.otS && S.otS.ot==='YES' && !S.otS.out) return confirmDlg('OT ඉවර කරලා check out කරන්නද?',`මෙතෙක් OT <b class="pos">+ ${lkr(otLive().pay)}</b>${LOC_NOTE}`,'Check Out',()=>otCheckOut()); return _doCheckOut(cut); };
+
+/* ---------------- delivery target, perfect bonus, stars, birthdays ---------------- */
+function targetBanner(t){ if(!t) return ''; const admin=S.user.role==='ADMIN', has=t.pct!=null && t.total>0, pct=has?t.pct:0, hit=has&&pct>t.target;
+ const w=Math.min(100,pct), tm=Math.min(100,t.target);
+ return `<div class="tgt ${hit?'hit':''}"><div class="tgt-h"><div><small>📦 ${ymLabel(t.ym)} · Delivery ඉලක්කය</small><b>${has?pct+'%':'—'}<span> / ${t.target}%</span></b></div>
+ <div class="tgt-b">${hit?`🎉 හැමෝටම<br><b>+ ${lkr(t.bonus)}</b>`:`ඉලක්කය පැන්නොත්<br><b>+ ${lkr(t.bonus)}</b>`}</div></div>
+ <div class="tgt-bar"><i style="width:${w}%"></i><em style="left:${tm}%" title="Target"></em></div>
+ <div class="tgt-f">${has?`✅ Delivered ${t.delivered.toLocaleString('en-US')} · ↩️ Return ${t.returned.toLocaleString('en-US')}${hit?' · ඉලක්කය පැන්නා! 🥳':' · තව '+(Math.round((t.target-pct)*10)/10+0.1).toFixed(1)+'% ක් ඕනෙ 💪'}`:'මේ මාසේ ගණන් තාම ආවේ නෑ (COD report එක upload කළාම එනවා)'}${admin?` · <a class="link" style="color:inherit" onclick="refreshTarget()">↻ Update</a>`:''}</div></div>`; }
+async function refreshTarget(){ const r=await run('adm.refreshTarget',{},'Delivery % updated'); if(r) reload(); }
+const WHY_SI={'joining month':'අලුතින් ආපු මාසේ','absent day':'Absent දවසක් තියෙනවා','late/early day':'පරක්කු / කලින් ගිය දවසක් තියෙනවා','day without check-out':'check-out නැති දවසක් තියෙනවා','leave beyond allowance':'නිවාඩු සීමාව පැනලා','no days worked':'තාම වැඩ කරපු දවස් නෑ'};
+function perfectCard(p){ if(!p) return ''; const ok=p.ok;
+ return `<div class="card perf ${ok?'ok':''}"><div class="row" style="flex-wrap:nowrap"><div style="font-size:34px">${ok?'⭐':'🕘'}</div><div style="flex:1"><b>Perfect Attendance Bonus · ${lkr(p.amount)}</b>
+ <small class="muted" style="display:block">${ok?'මේ මාසේ මෙතෙක් හැමදාම හරියටම වෙලාවට! ඔහොමම ගියොත් මාසේ අගට bonus එක ලැබෙනවා 🎉':'මේ මාසේ නෑ: '+esc((p.why||[]).map(w=>WHY_SI[w]||w).join(', '))}</small></div></div></div>`; }
+function starCard(s){ if(!s) return ''; const md=['🥇','🥈','🥉'];
+ return `<div class="card"><div class="card-h"><h3>⭐ මාසේ Star — හොඳම වෙලාවට එන කෙනා</h3><button class="btn btn-ghost btn-sm" onclick="go('stars')">All →</button></div>
+ ${s.lastWinner?`<div class="star-last">${avatar(s.lastWinner.name,40)}<div><small>${ymLabel(s.lastYM)} Star</small><b>${esc(s.lastWinner.name)} 🏆</b></div></div>`:''}
+ ${(s.top||[]).filter(x=>x.worked).map((x,i)=>`<div class="list-item">${avatar(x.name)}<div class="grow"><b>${md[i]} ${esc(x.name)}</b><small>වෙලාවට ආපු දවස් ${x.onTime} / ${x.worked}</small></div></div>`).join('')||'<div class="empty">මේ මාසේ තාම ගණන් නෑ.</div>'}
+ ${s.me&&s.rank>3?`<div class="hint">${ic('star',15)}<span>ඔබ දැන් #${s.rank} · වෙලාවට දවස් ${s.me.onTime}</span></div>`:''}</div>`; }
+function bdayBanner(list){ if(!list||!list.length) return ''; const mine=list.find(x=>x.name===S.user.name);
+ if(mine){ const k='rgh_bday_'+localToday(); if(!store.get(k)){ store.set(k,'1'); setTimeout(()=>confetti(140),400); } return `<div class="bday me"><div style="font-size:44px">🎂</div><div><b>සුබ උපන්දිනයක් ${esc(mine.name)}!</b><small>R.G.H Online Shop පවුලේ හැමෝගෙන්ම ඔබට සුබ පැතුම් 🎉🎈</small></div></div>`; }
+ return `<div class="bday"><div style="font-size:34px">🎂</div><div style="flex:1"><b>අද ${list.map(x=>esc(x.name)).join(', ')} ගේ උපන්දිනය!</b><small>Team chat එකේ සුබ පතන්න 🎉</small></div><button class="btn btn-sm" style="background:#fff;color:#be185d" onclick="S.chatCh='TEAM';go('chat')">Wish 🎈</button></div>`; }
+function injectTop(h,top){ const i=h.indexOf('<div class="u10-head">'); if(i<0) return top+h; const j=h.indexOf('</div></div>',i); return j<0?top+h:h.slice(0,j+12)+top+h.slice(j+12); }
+function injectEnd(h,end){ const i=h.lastIndexOf('</div>'); return i<0?h+end:h.slice(0,i)+end+h.slice(i); }
+
+const _evDash = EV.dashboard;
+EV.dashboard = function(){ const d=S.d, rec=d.rec;
+ S.otS = rec ? {date:d.today, in:rec.in, out:rec.out, ot:rec.ot, otAsk:rec.otAsk, otNext:rec.otNext, rules:d.ot} : {date:d.today, rules:d.ot};
+ let h=_evDash(); h=injectTop(h, bdayBanner(d.birthdays)+targetBanner(d.target)+otBox(d));
+ return injectEnd(h, `<div class="grid g2 mt" style="align-items:start">${perfectCard(d.perfect)}${starCard(d.stars)}</div>`); };
+const _avDash = AV.dashboard;
+AV.dashboard = function(){ const d=S.d; let h=_avDash();
+ const top=`<div class="mt">${bdayBanner(d.birthdays)}</div>${targetBanner(d.target)}${d.pendingDevices?`<div class="note warn mt" style="cursor:pointer" onclick="go('employees')">${ic('phone',18)}<span><b>${d.pendingDevices} phone request(s)</b> — staff member wants to use a new phone. <span class="link">Open →</span></span></div>`:''}`;
+ h=h.replace('<div class="mt">'+notifBanner()+'</div>','<div class="mt">'+notifBanner()+'</div>'+top);
+ return h+`<div class="grid g2 mt" style="align-items:start">${starCard(d.stars)}</div>`; };
+
+function starsView(){ const d=S.d, md=['🥇','🥈','🥉'];
+ return `<div class="card"><div class="card-h"><h3>⭐ Star of the Month — ${ymLabel(d.ym)}</h3><select class="input" style="width:auto" onchange="S.starYM=this.value;go('stars')">${monthOptions(S.starYM||d.ym)}</select></div>
+ <p class="muted" style="font-size:13px;margin-bottom:10px">වැඩිම දවස් ගාණක් හරියටම වෙලාවට (පරක්කු නැතුව, කලින් නොගිහින්) වැඩ කරපු කෙනා. සමාන නම් පරක්කු විනාඩි අඩු කෙනා.</p>
+ ${d.lastWinner?`<div class="star-last">${avatar(d.lastWinner.name,44)}<div><small>${ymLabel(d.lastYM)} Star</small><b>${esc(d.lastWinner.name)} 🏆 · ${d.lastWinner.onTime} days on time</b></div></div>`:''}
+ ${d.board.map((x,i)=>`<div class="list-item">${avatar(x.name)}<div class="grow"><b>${md[i]&&x.worked?md[i]+' ':'#'+(i+1)+' '}${esc(x.name)}</b><small>වෙලාවට ${x.onTime} / වැඩ කරපු දවස් ${x.worked}${x.lateMin?' · පරක්කු/කලින් '+minTxt(x.lateMin):''}</small></div>${x.worked?`<b>${Math.round(x.onTime/x.worked*100)}%</b>`:''}</div>`).join('')}</div>`; }
+
+/* ---------------- notices ---------------- */
+let noticeChecked=0;
+async function checkNotices(){ if(!S.user||S.user.role!=='EMPLOYEE'||Date.now()-noticeChecked<120000||typing()) return; noticeChecked=Date.now();
+ try{ const r=await api('notices',{},true); const n=r.rows.find(x=>!x.read); if(n && !document.getElementById('modal').innerHTML) showNotice(n,true); }catch(e){} }
+function showNotice(n,force){ beep(); modal(`<div class="notice-pop"><div class="np-h">📣 Notice</div><h3>${esc(n.title)}</h3><div class="np-b">${esc(n.body).replace(/\n/g,'<br>')}</div><small class="muted">${esc(n.by||'Admin')} · ${esc(String(n.at||'').slice(0,16))}</small></div>
+ <div class="acts">${force?'':'<button class="btn btn-ghost" onclick="closeModal()">Close</button>'}<button class="btn btn-primary" onclick="readNotice('${esc(n.id)}')">${ic('check',18)} කියෙව්වා</button></div>`); if(force){ const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; } }
+async function readNotice(id){ try{ await api('notice.read',{id},true); }catch(e){} closeModal(); PC={}; noticeChecked=0; if(S.page==='notices') reload(); else checkNotices(); }
+function noticesView(){ const d=S.d, admin=S.user.role==='ADMIN';
+ const list=d.rows.length?d.rows.map(n=>{ const rd=(n.readers||[]).filter(x=>x.at).length;
+  return `<div class="card mt notice ${n.read||admin?'':'unread'}"><div class="card-h"><div><h3>${esc(n.title)}</h3><small class="muted">${esc(n.by)} · ${esc(String(n.at).slice(0,16))}</small></div>${admin?`<button class="btn btn-ghost btn-sm" onclick="delNotice('${esc(n.id)}')">${ic('x',15)} Remove</button>`:n.read?'<span class="chip c-green">කියෙව්වා ✓</span>':`<button class="btn btn-primary btn-sm" onclick="readNotice('${esc(n.id)}')">කියෙව්වා</button>`}</div>
+  <div style="white-space:pre-wrap">${esc(n.body)}</div>
+  ${admin?`<details class="det"><summary>කියෙව්වා: ${rd} / ${(n.readers||[]).length}</summary><ul>${(n.readers||[]).map(x=>`<li>${x.at?'✅':'⏳'} ${esc(x.name)}${x.at?' · '+esc(String(x.at).slice(5,16)):' · තාම නෑ'}</li>`).join('')}</ul></details>`:''}</div>`; }).join(''):'<div class="card empty mt">තාම notices නෑ.</div>';
+ return (admin?`<div class="card"><h3 style="margin-bottom:10px">📣 අලුත් Notice එකක්</h3><div class="field"><label for="ntT">Title</label><input id="ntT" class="input" maxlength="100"></div><div class="field"><label for="ntB">Message</label><textarea id="ntB" class="input" maxlength="2000" style="min-height:90px"></textarea></div><button class="btn btn-primary" onclick="addNotice()">${ic('send',18)} හැමෝටම යවන්න</button><div class="hint">${ic('info',15)}<span>Staff app එක open කළාම "කියෙව්වා" ඔබනකම් notice එක පේනවා.</span></div></div>`:'')+list; }
+async function addNotice(){ const r=await run('adm.addNotice',{title:v('ntT'),body:v('ntB')},'Notice sent'); if(r) reload(); }
+function delNotice(id){ confirmDlg('Notice එක අයින් කරන්නද?','','Remove',async()=>{ if(await run('adm.removeNotice',{id},'Removed')) reload(); },true); }
+
+/* ---------------- daily tasks ---------------- */
+function tasksView(){ const d=S.d, admin=S.user.role==='ADMIN';
+ if(!admin){ const done=d.rows.filter(x=>x.done).length;
+  return `<div class="card"><div class="card-h"><h3>✅ අද වැඩ — ${niceDate(d.date)}</h3><b>${done} / ${d.rows.length}</b></div>
+  ${d.rows.length?d.rows.map(k=>`<label class="task ${k.done?'done':''}"><input type="checkbox" ${k.done?'checked':''} onchange="tickTask('${esc(k.id)}',this.checked)"><span class="grow"><b>${esc(k.title)}</b><small>${k.repeat==='DAILY'?'හැමදාම':'අද විතරයි'}${k.done&&k.doneAt?' · '+esc(k.doneAt.slice(11,16)):''}</small></span></label>`).join(''):'<div class="empty">අද වැඩ list එකක් නෑ 🎉</div>'}
+  ${d.rows.length&&done===d.rows.length?'<div class="note ok mt">🎉 අද වැඩ ඔක්කොම ඉවරයි! නියමයි!</div>':''}</div>`; }
+ return `<div class="grid g2" style="align-items:start"><div class="card"><h3 style="margin-bottom:10px">➕ අලුත් වැඩක්</h3>
+ <div class="field"><label for="tkT">වැඩේ</label><input id="tkT" class="input" maxlength="120" placeholder="e.g. Return parcels check කරන්න"></div>
+ <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="tkE">කාටද</label><select id="tkE" class="input"><option value="ALL">Everyone</option>${d.employees.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></div>
+ <div class="field"><label for="tkR">කොච්චර වෙලාවට</label><select id="tkR" class="input"><option value="ONCE">එක දවසක්</option><option value="DAILY">හැමදාම</option></select></div></div>
+ <div class="field"><label for="tkD">දවස (පටන් ගන්න දවස)</label><input id="tkD" type="date" class="input" value="${d.today}" min="${d.today}"></div>
+ <button class="btn btn-primary btn-block" onclick="addTask()">${ic('plus',18)} Save</button></div>
+ <div class="card"><div class="card-h"><h3>Tasks — ${niceDate(d.date)}</h3><input type="date" class="input" style="width:auto" value="${d.date}" onchange="S.taskDate=this.value;go('tasks')"></div>
+ ${d.rows.length?d.rows.map(k=>{ const n=k.people.filter(x=>x.done).length; return `<div class="list-item" style="align-items:flex-start"><div class="bub ${n===k.people.length?'c-green':'c-amber'}" style="width:36px;height:36px">${ic('task',17)}</div><div class="grow"><b>${esc(k.title)}</b><small>${esc(k.empName)} · ${k.repeat==='DAILY'?'Daily':'Once'} · ඉවරයි ${n}/${k.people.length}</small><small>${k.people.map(x=>(x.done?'✅ ':'⏳ ')+esc(x.name)+(x.at?' '+x.at:'')).join(' · ')}</small></div><a class="link" style="font-size:12px" onclick="delTask('${esc(k.id)}')">Remove</a></div>`; }).join(''):'<div class="empty">මේ දවසට tasks නෑ.</div>'}</div></div>`; }
+async function tickTask(id,done){ const r=await run('task.done',{id,done}); if(r){ if(done){ beep(); toast('නියමයි! ✅','ok'); } reload(); } }
+async function addTask(){ const r=await run('adm.addTask',{title:v('tkT'),emp:v('tkE'),repeat:v('tkR'),date:v('tkD')},'Task saved'); if(r) reload(); }
+function delTask(id){ confirmDlg('Task එක අයින් කරන්නද?','','Remove',async()=>{ if(await run('adm.removeTask',{id},'Removed')) reload(); },true); }
+
+/* ---------------- monthly calendar per employee ---------------- */
+const CAL_K={ontime:['c-ontime','✓','වෙලාවට'],late:['c-late','!','පරක්කු/කලින්'],absent:['c-absent','✕','Absent'],incomplete:['c-incomplete','?','Check-out නෑ'],working:['c-working','●','වැඩ'],leave:['c-leave','L','නිවාඩු'],halfleave:['c-halfleave','½','බාගයක් නිවාඩු'],today:['c-today','',''],future:['c-future','',''],none:['c-none','',''],before:['c-before','','']};
+function monthCalView(){ const d=S.d, admin=S.user.role==='ADMIN', first=new Date(d.ym+'-01T00:00:00'), lead=(first.getDay()+6)%7;
+ const sum={ontime:0,late:0,absent:0,leave:0,halfleave:0,ot:0,otPay:0,fee:0}; d.days.forEach(x=>{ const k=x.k.split('+')[0]; if(sum[k]!=null) sum[k]++; sum.ot+=x.ot; sum.otPay+=x.otPay; sum.fee+=x.fee; });
+ const cells=[]; for(let i=0;i<lead;i++) cells.push('<div class="mc-d mc-e"></div>');
+ d.days.forEach((x,i)=>{ const k=x.k.split('+')[0], K=CAL_K[k]||CAL_K.none; cells.push(`<div class="mc-d ${K[0]}${x.date===localToday()?' mc-now':''}" onclick="calDay(${i})"><span>${i+1}</span><i>${K[1]}</i>${x.ot?'<em>OT</em>':''}${x.k.indexOf('+leave')>0?'<em class="lv">L</em>':''}</div>`); });
+ return `<div class="card"><div class="card-h"><h3>${esc(d.name)} — ${ymLabel(d.ym)}</h3><div class="row">${admin?`<select class="input" style="width:auto" onchange="S.mcEmp=this.value;go('staffcal')">${d.employees.map(e=>`<option value="${esc(e.id)}" ${e.id===d.empId?'selected':''}>${esc(e.name)}</option>`).join('')}</select>`:''}<select class="input" style="width:auto" onchange="S.mcYM=this.value;go('${admin?'staffcal':'mycal'}')">${monthOptions(S.mcYM||d.ym)}</select></div></div>
+ <div class="mc-w">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<b>${x}</b>`).join('')}</div><div class="mc">${cells.join('')}</div>
+ <div class="mc-leg">${['ontime','late','absent','incomplete','leave','halfleave'].map(k=>`<span><i class="${CAL_K[k][0]}"></i>${CAL_K[k][2]}</span>`).join('')}<span><em>OT</em> Overtime</span></div>
+ <div class="grid g4 mt">${statCard('check','c-green',sum.ontime,'වෙලාවට ආපු දවස්')}${statCard('half','c-amber',sum.late,'පරක්කු / කලින්')}${statCard('calendar','c-violet',sum.leave+sum.halfleave/2,'නිවාඩු')}${statCard('clock','c-teal','+ '+lkr(sum.otPay),'OT '+minTxt(sum.ot))}</div></div>`; }
+function calDay(i){ const x=S.d.days[i], k=x.k.split('+')[0], K=CAL_K[k]||CAL_K.none;
+ modal(`<h3>${niceDate(x.date)}</h3><p class="muted">${K[2]||(k==='future'?'ඉස්සරහට එන දවසක්':k==='before'?'වැඩට එන්න කලින්':'වාර්තාවක් නෑ')}${x.leave?' · Approved leave ('+(x.leave==='FULL'?'full':'half')+')':''}</p>
+ ${x.in?`<div class="kv"><span>Check-in</span><b>${fmt12(x.in)}</b></div><div class="kv"><span>Check-out</span><b>${fmt12(x.out)}</b></div>`:''}
+ ${x.late?`<div class="kv"><span>පරක්කු</span><b>${minTxt(x.late)}</b></div>`:''}${x.early?`<div class="kv"><span>කලින් ගියා</span><b>${minTxt(x.early)}</b></div>`:''}${x.fee?`<div class="kv"><span>අඩු කිරීම</span><b class="neg">− ${lkr(x.fee)}</b></div>`:''}${x.ot?`<div class="kv"><span>OT ${minTxt(x.ot)}</span><b class="pos">+ ${lkr(x.otPay)}</b></div>`:''}
+ <div class="acts"><button class="btn btn-primary" onclick="closeModal()">Close</button></div>`); }
+
+/* ---------------- payslip ---------------- */
+printSalary = function(p){ const neg=x=>x?'− '+lkr(x):'—', R=p.rules;
+ const earn=[['Basic salary',lkr(p.basic)],['Unused leave bonus ('+p.unused+' day(s))',p.bonus?'+ '+lkr(p.bonus):'—'],['Overtime ('+minTxt(p.otMin||0)+')',p.otPay?'+ '+lkr(p.otPay):'—'],['Perfect attendance bonus',p.perfectBonus?'+ '+lkr(p.perfectBonus):'—'],['Delivery target bonus',p.deliveryBonus?'+ '+lkr(p.deliveryBonus):'—']];
+ const ded=[['Full-day absences ('+p.absentDays.length+')',neg(p.absentDed)],['Late / early ('+p.halfDays.length+' day(s))',neg(p.halfDed)],['Extra full-day leave ('+p.extraFull.length+')',neg(p.extraFullDed)],['Extra half-day leave ('+p.extraHalf.length+')',neg(p.extraHalfDed)],['Loans / advances ('+p.loans.length+')',neg(p.loanTotal)]];
+ if(p.carryIn) ded.push(['Balance from last month',neg(p.carryIn)]);
+ const tb=(h,rows)=>`<table class="ps-t"><thead><tr><th>${h}</th><th style="text-align:right">LKR</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td style="text-align:right">${r[1]}</td></tr>`).join('')}</tbody></table>`;
+ printDoc('Payslip '+ymLabel(p.ym), `<div class="ps"><div class="ps-who"><div><small>Employee</small><b>${esc(p.name)}</b><span>${esc(p.empId)}</span></div><div><small>Month</small><b>${ymLabel(p.ym)}</b><span>${p.status==='FINALIZED'?'Finalized '+esc(p.finalizedAt||''):'Estimate — not final'}</span></div></div>
+ <div class="ps-cols">${tb('Earnings',earn)}${tb('Deductions',ded)}</div>
+ <div class="ps-net"><span>NET SALARY</span><b>${lkr(p.payable)}</b></div>${p.carryOut?`<p>Balance carried to next month: <b>${lkr(p.carryOut)}</b></p>`:''}
+ <p class="ps-small">Leave used ${p.used} of ${R.leave} · Worked days ${p.workedDays||0}${p.delivery&&p.delivery.pct!=null?' · Delivery '+p.delivery.pct+'% (target above '+p.delivery.target+'%)':''}</p>
+ <div class="ps-sign"><div>Employee signature</div><div>Authorised by — R.G.H Online Shop</div></div></div>`); };
+
+/* ---------------- stickers ---------------- */
+const STK = [
+['📦','Parcel එක ගියා!'],['🚚','Courier අයියා එනවා'],['📞','Customer call එක ගන්නෑ'],['😴','Customer නිදි'],['💰','COD සල්ලි ආවා!'],['😭','ආයෙත් Return'],['✅','Delivered!'],['🙏','Order එක confirm ද?'],['🤯','අද Order 300යි!'],['☕','Tea break එකක්?'],
+['🍛','බත් කාලද?'],['🏃','Packing speed 100%'],['🎯','Target එක ගහමු'],['🔥','අද Sale එක ගිනි'],['😅','Address එක වැරදියි'],['📵','Phone off customer'],['🗓️','"හෙට ගන්නම්" කිව්වා'],['🤦','"මං order කළේ නෑ"'],['🧾','Bill එක දාන්න අමතක වුණා'],['📮','Branch එකට ගියා'],
+['🛵','Rider අයියා පාර වැරදිලා'],['🎉','Delivery % උඩ!'],['💪','Team එක සුපිරි'],['👏','නියමයි!'],['😂','හිනා ගියා'],['🙄','ආයෙත් Reschedule'],['⏰','8.45 ට කලින් ආවා'],['🐢','Courier එක හෙමින්'],['📈','Sales වැඩිවෙනවා'],['🫧','Bubble wrap දෙන්න'],
+['📭','Box ඉවරයි!'],['🖊️','Label එක ලියන්න'],['🤝','Deal එක OK'],['❤️','Thank you customer'],['🙈','වැරදි item එක ගියා'],['🔍','Tracking number?'],['😌','Return charge නෑ, සතුටුයි'],['😤','Customer තරහයි'],['🧘','Cool වෙන්න'],['🌧️','වැස්ස, delivery late'],
+['🏆','අද Star මම'],['🎂','Happy Birthday!'],['🍰','කේක් කෑල්ලක්?'],['🛒','Cart එකේ විතරයි'],['📱','Facebook ad order'],['💬','Comment එකට reply කරන්න'],['👀','Seen, reply නෑ'],['🤑','Profit!'],['🧮','ගණන් හරිද?'],['🥳','පඩි දවස!'],
+['😇','මම හොඳ ළමයෙක්'],['🤐','Secret sale'],['⚡','Fast delivery'],['🧯','Problem එක fix කළා'],['🚀','Orders rocket'],['🫡','හරි sir!'],['🙌','Super Deal!'],['🐝','වැඩ busy'],['😵','Order මඩුව'],['🔔','අලුත් Order එකක්!'],
+['📝','Note එක ලියාගන්න'],['🤗','Welcome back customer'],['🙃','"Cash නෑ" කියනවා'],['🏠','ගෙදර කවුරුත් නෑ'],['🐕','බල්ලා නිසා rider ආවේ නෑ'],['🧳','Return parcel ගොඩ'],['🔧','Damage claim එකක්'],['📸','Video එක ගන්න'],['🕵️','Parcel එක හොයනවා'],['🌟','5 star review!'],
+['💯','100% Original'],['🎁','Gift එකක් වගේ pack කරන්න'],['🌅','සුබ උදෑසනක්'],['🌙','සුබ රාත්‍රියක්'],['🍵','කිරි තේ එකක්'],['🥵','රස්නෙයි'],['😎','Boss mode'],['🤓','Excel master'],['☎️','Call 3ක් එකපාර'],['🧠','Smart idea!'],
+['📉','Return අඩු කරමු'],['🎊','Order 500!'],['🤞','Deliver වෙයි වගේ'],['😬','Branch එක වැහුවා'],['🛑','පෝය, branch නෑ'],['📆','ඉරිදා නිවාඩු'],['🧃','Juice break'],['🫶','Team love'],['😁','OT සල්ලි!'],['⌛','තව ටිකයි'],
+['🏁','අද වැඩ ඉවරයි'],['🔄','Exchange එකක්'],['📣','Notice එක බලන්න'],['✍️','Task done'],['🧹','Shop එක clean'],['🙋','මම කරන්නම්'],['🤷','මට තේරුණේ නෑ'],['👍','OK'],['👎','නෑ'],['🫠','මහන්සියි']];
+const STK_BG=['#fde68a','#bfdbfe','#fecaca','#bbf7d0','#ddd6fe','#fbcfe8','#a5f3fc','#fed7aa'];
+const stkB = n => { const s=STK[n]; return s?`<div class="stk" style="background:${STK_BG[n%STK_BG.length]}"><span>${s[0]}</span><b>${esc(s[1])}</b></div>`:''; };
+const CSTK = { ver:'', map:{}, rows:[] };
+async function loadCustomStickers(){ try{ const r=await api('stickers',{ver:CSTK.ver},true); if(!r.same){ CSTK.ver=r.ver; CSTK.rows=r.rows; CSTK.map={}; r.rows.forEach(x=>CSTK.map[x.id]=x.img); return true; } }catch(e){} return false; }
+function stickerHTML(code){ code=String(code||''); if(code.indexOf('b:')===0) return `<div class="stk-m">${stkB(Number(code.slice(2)))}</div>`;
+ const id=code.slice(2), img=CSTK.map[id]; if(!img){ if(!CSTK.pending){ CSTK.pending=true; loadCustomStickers().then(ch=>{ CSTK.pending=false; if(ch&&S.page==='chat'&&S.d&&S.d.msgs){ const b=document.getElementById('msgs'); if(b){ const end=b.scrollHeight-b.scrollTop-b.clientHeight<80; b.innerHTML=msgsHTML(S.d.msgs.rows); if(end) scrollMsgs(); } } }); } return '<div class="stk-m"><div class="stk"><span>🖼️</span><b>Sticker</b></div></div>'; }
+ return `<div class="stk-m"><img class="stk-img" src="${img}" alt="Sticker"></div>`; }
+async function openStickers(tab){ S.stkTab=tab||S.stkTab||'b'; if(S.stkTab==='c') await loadCustomStickers();
+ const mine=CSTK.rows.filter(x=>x.owner===S.user.id);
+ modal(`<div class="stk-tabs"><a class="${S.stkTab==='b'?'on':''}" onclick="openStickers('b')">😄 RGH Stickers (100)</a><a class="${S.stkTab==='c'?'on':''}" onclick="openStickers('c')">🖼️ අපේ Stickers</a></div>
+ <div class="stk-grid">${S.stkTab==='b'?STK.map((s,i)=>`<a onclick="sendSticker('b:${i}')">${stkB(i)}</a>`).join(''):`<a class="stk-add" onclick="stickerMaker()"><span>➕</span><b>අලුත් sticker එකක් හදන්න</b></a>${CSTK.rows.map(x=>`<a onclick="sendSticker('c:${esc(x.id)}')"><img class="stk-img" src="${x.img}" alt=""><small>${esc(x.name)}${x.owner===S.user.id||S.user.role==='ADMIN'?` · <span onclick="event.stopPropagation();delSticker('${esc(x.id)}')" class="link">✕</span>`:''}</small></a>`).join('')}`}</div>
+ ${S.stkTab==='c'?`<div class="hint">${ic('info',15)}<span>ඔබේ stickers ${mine.length} / 40</span></div>`:''}
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`); }
+async function sendSticker(code){ closeModal(); const r=await run('chat.send',{channel:S.chatCh,sticker:code}); if(r){ await refreshChat(); scrollMsgs(); } }
+function delSticker(id){ confirmDlg('Sticker එක අයින් කරන්නද?','','Remove',async()=>{ if(await run('sticker.delete',{id},'Removed')){ CSTK.ver=''; openStickers('c'); } },true); }
+function stickerMaker(){ S.stkImg=null; modal(`<h3>🖼️ අලුත් sticker එකක්</h3><canvas id="stkCv" width="320" height="320" class="stk-cv"></canvas>
+ <label class="btn btn-ghost btn-block mt" style="cursor:pointer">${ic('camera',18)} Photo එකක් තෝරන්න<input type="file" accept="image/*" hidden onchange="stkPick(this)"></label>
+ <div class="field mt"><label for="stkTop">උඩ ලියන දේ</label><input id="stkTop" class="input" maxlength="30" oninput="stkDraw()"></div>
+ <div class="field"><label for="stkBot">යට ලියන දේ</label><input id="stkBot" class="input" maxlength="30" oninput="stkDraw()" placeholder="e.g. Parcel එක ගියා!"></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="openStickers('c')">Back</button><button class="btn btn-primary" onclick="stkSave()">Save sticker</button></div>`); stkDraw(); }
+function stkPick(inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return; const img=new Image(), u=URL.createObjectURL(f); img.onload=()=>{ S.stkImg=img; stkDraw(); }; img.src=u; }
+function stkDraw(){ const c=document.getElementById('stkCv'); if(!c) return; const g=c.getContext('2d'), W=320; g.fillStyle='#fde68a'; g.fillRect(0,0,W,W);
+ if(S.stkImg){ const im=S.stkImg, s=Math.min(im.width,im.height); g.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,W,W); } else { g.font='120px serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('😄',W/2,W/2); }
+ const txt=(t,y)=>{ if(!t) return; let fs=38; g.font=`900 ${fs}px "Noto Sans Sinhala",sans-serif`; while(g.measureText(t).width>W-20&&fs>16){ fs-=2; g.font=`900 ${fs}px "Noto Sans Sinhala",sans-serif`; } g.textAlign='center'; g.textBaseline='middle'; g.lineWidth=7; g.strokeStyle='#000'; g.lineJoin='round'; g.strokeText(t,W/2,y); g.fillStyle='#fff'; g.fillText(t,W/2,y); };
+ txt((v('stkTop')||'').trim(),34); txt((v('stkBot')||'').trim(),W-34); }
+async function stkSave(){ const c=document.getElementById('stkCv'); if(!S.stkImg&&!(v('stkTop')||v('stkBot'))) return toast('Photo එකක් හරි text එකක් හරි දාන්න.','err');
+ let q=.8, d=c.toDataURL('image/jpeg',q); while(d.length>88000&&q>.3){ q-=.1; d=c.toDataURL('image/jpeg',q); }
+ const r=await run('sticker.add',{image:d},'Sticker saved 🎉'); if(r){ CSTK.ver=''; openStickers('c'); } }
+const _chatView = chatView;
+chatView = function(){ return _chatView().replace('<textarea id="chatText"',`<button class="icon-btn" title="Stickers" aria-label="Stickers" onclick="openStickers()">${ic('smile',22)}</button><textarea id="chatText"`); };
+
+/* ---------------- admin: employee details + phones ---------------- */
+const _editEmp = editEmp;
+editEmp = function(id){ _editEmp(id); const e=id?S.d.rows.find(x=>x.id===id):null, ph=document.getElementById('ePhone'); if(!ph) return;
+ const f=ph.closest('.field'), x=e||{};
+ f.insertAdjacentHTML('afterend',`<div class="grid" style="grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="eNIC">NIC number</label><input id="eNIC" class="input" maxlength="12" value="${esc(x.nic||'')}" style="text-transform:uppercase" placeholder="200012345678"></div>
+ <div class="field"><label for="eBday">Birthday</label><input id="eBday" type="date" class="input" value="${esc(x.birthday||'')}"></div></div>
+ <div class="field"><label for="eAddr">Address</label><input id="eAddr" class="input" maxlength="200" value="${esc(x.address||'')}"></div>
+ <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="eEmN">Emergency contact name</label><input id="eEmN" class="input" maxlength="60" value="${esc(x.emName||'')}"></div>
+ <div class="field"><label for="eEmP">Emergency phone</label><input id="eEmP" class="input" inputmode="tel" value="${x.emPhone?'0'+esc(x.emPhone.slice(2)):''}" placeholder="07X XXX XXXX"></div></div>`); };
+saveEmp = async function(id){ const r=await run('adm.saveEmployee',{id:id||null,name:(v('eName')||'').trim().toUpperCase(),salary:Number(v('eSal')),regularSalary:Number(v('eReg')),joinDate:v('eJoin'),phone:v('ePhone'),status:id?v('eAct'):'ACTIVE',
+  nic:v('eNIC'),birthday:v('eBday'),address:v('eAddr'),emName:v('eEmN'),emPhone:v('eEmP')},'Employee saved'); if(!r) return;
+ if(r.tempPassword) showTemp(r.username,r.tempPassword); else closeModal(); reload(); };
+const _avEmp = AV.employees;
+AV.employees = function(){ const d=S.d, req=d.devReq||[];
+ return _avEmp()+`<div class="grid g2 mt" style="align-items:start"><div class="card"><div class="card-h"><h3>📱 Phone requests</h3></div>
+ ${req.length?req.map(q=>`<div class="list-item">${avatar(q.name)}<div class="grow"><b>${esc(q.name)}</b><small>${esc(q.device)} · ${esc(String(q.at).slice(0,16))}</small></div><button class="btn btn-green btn-sm" onclick="decideDev('${esc(q.key)}','APPROVED')">Allow</button><button class="btn btn-ghost btn-sm" onclick="decideDev('${esc(q.key)}','REJECTED')">Reject</button></div>`).join(''):'<div class="empty">No requests.</div>'}
+ <div class="hint">${ic('info',15)}<span>Allow කළාම ඒ කෙනාට අලුත් phone එකෙන් විතරයි login වෙන්න පුළුවන් (පරණ phone එකෙන් බෑ). Admin ට phone කීපයක් පාවිච්චි කරන්න පුළුවන්.</span></div></div>
+ <div class="card"><div class="card-h"><h3>Staff phones</h3></div>${d.rows.filter(e=>e.status==='ACTIVE').map(e=>`<div class="list-item">${avatar(e.name)}<div class="grow"><b>${esc(e.name)}</b><small>${e.device?esc(e.device):'තාම phone එකක් සම්බන්ධ නෑ'}</small></div>${e.device?`<a class="link" style="font-size:12.5px" onclick="resetDev('${esc(e.id)}','${esc(e.name)}')">Reset</a>`:''}</div>`).join('')}</div></div>`; };
+async function decideDev(key,status){ if(await run('adm.decideDevice',{key,status},status==='APPROVED'?'New phone allowed':'Request rejected')) reload(); }
+function resetDev(id,name){ confirmDlg('Phone එක reset කරන්නද?',`<b>${esc(name)}</b> ඊළඟට login වෙන phone එක සම්බන්ධ වෙනවා.`,'Reset',async()=>{ if(await run('adm.resetDevice',{id},'Phone reset')) reload(); }); }
+
+/* ---------------- pages ---------------- */
+const _pages = pages;
+pages = function(){ const P=_pages(), admin=S.user&&S.user.role==='ADMIN', out={};
+ const add = admin ? {
+  notices:{t:'Notice Board',i:'notice',load:()=>api('notices'),v:()=>noticesView()},
+  tasks:{t:'Daily Tasks',i:'task',load:()=>api('tasks',{date:S.taskDate}),v:()=>tasksView()},
+  staffcal:{t:'Staff Calendar',i:'month',load:()=>api('monthCal',{empId:S.mcEmp,ym:S.mcYM}),v:()=>monthCalView()},
+  stars:{t:'Star of the Month',i:'star',load:()=>api('stars',{ym:S.starYM}),v:()=>starsView()},
+  profile:{t:'My Profile',i:'user',load:()=>api('profile'),v:()=>EV.profile()}
+ } : {
+  mycal:{t:'My Month',i:'month',load:()=>api('monthCal',{ym:S.mcYM}),v:()=>monthCalView()},
+  tasks:{t:'Today\'s Tasks',i:'task',load:()=>api('tasks'),v:()=>tasksView()},
+  notices:{t:'Notices',i:'notice',load:()=>api('notices'),v:()=>noticesView()},
+  stars:{t:'Star of the Month',i:'star',load:()=>api('stars',{ym:S.starYM}),v:()=>starsView()}
+ };
+ if(admin) P.employees.load=async()=>{ const [a,b]=await Promise.all([api('adm.employees'),api('adm.devices')]); a.devReq=b.rows; return a; };
+ else P.profile.load=()=>api('profile');
+ Object.keys(P).forEach(k=>{ if(k==='password') Object.assign(out,add); out[k]=P[k]; });
+ return out; };
+const _pageKey0 = pageKey;
+pageKey = p => _pageKey0(p)+'|'+JSON.stringify([S.taskDate,S.mcEmp,S.mcYM,S.starYM]);
+
+/* ---------------- hooks ---------------- */
+const _handle = handlePageCode;
+handlePageCode = function(code){ code=String(code||'').replace(/^#/,''); if(code==='ot'){ S.otShown=''; return go('dashboard'); } if(code==='notices'||code==='tasks'){ return go(code); } return _handle(code); };
+const _showFresh = showFresh;
+showFresh = function(n){ _showFresh(n); if(!document.hidden){ if(n.page==='ot'){ S.otShown=''; if(S.page==='dashboard') reload(); } if(n.page==='notices'){ noticeChecked=0; checkNotices(); } } };
+const _loadPage = loadPage;
+loadPage = async function(bg){ await _loadPage(bg); if(S.page==='dashboard') setTimeout(checkNotices,600); };
+const _startSync = startSync;
+startSync = function(){ _startSync(); loadPhotoMap(); };
+setInterval(()=>{ if(S.token&&!document.hidden) loadPhotoMap(); }, 300000);
+setInterval(()=>{ if(S.page==='dashboard'&&S.user&&S.user.role==='EMPLOYEE'&&!document.hidden) checkNotices(); }, 130000);
