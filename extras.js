@@ -723,3 +723,82 @@ pumpNotif = function(){ if(nqShowing && !document.getElementById('nqPop')){ NQ.u
 const _evDashF = EV.dashboard;
 EV.dashboard = function(){ const d=S.d, h=_evDashF(), rec=d&&d.rec; if(!(d&&d.flex&&rec&&rec.otAsk&&!rec.out)) return h;
  return injectTop(h, `<div class="note warn mt" style="align-items:center">⏰<span class="grow"><b>තාම වැඩද?</b> විනාඩි 10ක් ඇතුළත උත්තර නොදුන්නොත් ${fmt12(rec.otAsk)} ට ඉබේම check out වෙනවා.</span><button class="btn btn-primary btn-sm" onclick="flexYes()">ඔව්, තාම වැඩ</button></div>`); };
+
+/* ================= REGISTER LINK (new staff fill in their own details) ================= */
+(function(){ const m=/^#join=([A-Za-z0-9_-]{20,64})$/.exec(location.hash||''); if(m){ try{ sessionStorage.setItem('rgh_join',m[1]); }catch(e){} history.replaceState(null,'',location.pathname); } })();
+const joinCode = () => { try{ return sessionStorage.getItem('rgh_join')||''; }catch(e){ return ''; } };
+S.joinState=null; S.joinPhoto='';
+const _loginViewJ = loginView;
+loginView = function(){ if(!joinCode()) return _loginViewJ();
+ if(!S.joinState){ S.joinState='checking'; api('join.check',{code:joinCode()},true).then(()=>{ S.joinState='ok'; render(); }).catch(e=>{ S.joinState='bad:'+e.message; render(); }); }
+ const st=S.joinState;
+ if(st==='checking') return `<div class="login" style="overflow:auto;align-items:flex-start;padding-top:20px;padding-bottom:20px"><div class="login-card" style="max-width:460px;width:100%"><div class="spin"></div><p class="muted mt">Link එක බලනවා…</p></div></div>`;
+ if(String(st).indexOf('bad:')===0) return `<div class="login" style="overflow:auto;align-items:flex-start;padding-top:20px;padding-bottom:20px"><div class="login-card" style="max-width:460px;width:100%"><div style="font-size:48px">🔗</div><h3 class="mt">Link එක වැඩ කරන්නේ නෑ</h3><p class="muted">${esc(st.slice(4))}</p><button class="btn btn-ghost mt" onclick="joinLeave()">Login පිටුවට යන්න</button></div></div>`;
+ return joinView(); };
+function joinLeave(){ try{ sessionStorage.removeItem('rgh_join'); }catch(e){} S.joinState=null; render(); }
+const jf = (id,label,attrs,ph) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="input" ${attrs||''} placeholder="${ph||''}"></div>`;
+function joinView(){ return `<div class="login" style="overflow:auto;align-items:flex-start;padding-top:20px;padding-bottom:20px"><div class="login-card" style="max-width:520px;width:100%">
+ <div class="center"><img src="icons/icon-192.png" alt="" style="width:64px;height:64px;border-radius:16px"><h2 style="margin:10px 0 4px">R.G.H Online Shop</h2><p class="muted">අලුත් staff register වීම · ඔබේ විස්තර පුරවන්න</p></div>
+ <div class="center mt"><label style="cursor:pointer;display:inline-block"><input type="file" accept="image/*" style="display:none" onchange="joinPickPhoto(this)">
+  <div id="jPhotoBox" style="width:110px;height:110px;border-radius:50%;margin:auto;background:#eef2ff;display:grid;place-items:center;overflow:hidden;border:3px solid #c7d2fe">${S.joinPhoto?`<img src="${S.joinPhoto}" style="width:100%;height:100%;object-fit:cover">`:`<span style="font-size:34px">📷</span>`}</div>
+  <div class="link mt" style="font-size:13.5px">${S.joinPhoto?'Photo එක වෙනස් කරන්න':'Profile photo එකක් තෝරන්න *'}</div></label></div>
+ ${jf('jName','නම (ඉංග්‍රීසි අකුරෙන්) * — මේක තමයි username එක','maxlength="30" autocapitalize="characters" style="text-transform:uppercase"','KASUN')}
+ ${jf('jPhone','WhatsApp number *','inputmode="tel"','07X XXX XXXX')}
+ <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">${jf('jNIC','NIC අංකය *','maxlength="12" style="text-transform:uppercase"','200012345678')}<div class="field"><label for="jBday">උපන්දිනය *</label><input id="jBday" type="date" class="input" max="${localToday()}"></div></div>
+ ${jf('jAddr','ලිපිනය *','maxlength="200"','No 5, Main Street, Matara')}
+ <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">${jf('jEmN','හදිසියකට කතා කරන්න කෙනෙක් *','maxlength="60"','නම')}${jf('jEmP','ඒ කෙනාගේ phone *','inputmode="tel"','07X XXX XXXX')}</div>
+ <div style="border-top:1px solid var(--line);margin:6px 0 14px"></div>
+ ${pwField('pw1','ඔබේ password එක *','new-password')}${pwField('pw2','Password එක ආයේ *','new-password')}
+ <div id="pwRules" class="pw-rules">${pwRulesHTML()}</div>
+ <button class="btn btn-primary btn-block mt" onclick="joinSubmit()">${ic('check',18)} Register වෙන්න</button>
+ <p class="muted center" style="font-size:12.5px;margin-top:10px">මේ phone එකෙන් තමයි ඔබ app එකට login වෙන්නේ.</p></div></div>`; }
+async function joinPickPhoto(inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
+ try{ S.joinPhoto=await squareImage(f,256,58000); const b=document.getElementById('jPhotoBox'); if(b) b.innerHTML=`<img src="${S.joinPhoto}" style="width:100%;height:100%;object-fit:cover">`; }catch(e){ toast(e.message,'err'); } }
+async function joinSubmit(){
+ const n1=(v('pw1')||'').trim(), n2=(v('pw2')||'').trim(), bad=pwChecks().find(c=>!c[0]);
+ if(!S.joinPhoto) return toast('Profile photo එකක් තෝරන්න.','err');
+ if(bad) return toast(bad[2],'err');
+ if(n1!==n2) return toast('Password දෙක එක වගේ නෑ. ආයේ type කරන්න.','err');
+ const data={code:joinCode(),name:(v('jName')||'').trim(),phone:v('jPhone'),nic:v('jNIC'),birthday:v('jBday'),address:v('jAddr'),emName:v('jEmN'),emPhone:v('jEmP'),password:n1,photo:S.joinPhoto,device:devId(),ua:navigator.userAgent.slice(0,200)};
+ try{ const r=await api('join.submit',data);
+  try{ sessionStorage.removeItem('rgh_join'); }catch(e){} S.joinPhoto=''; S.joinState=null;
+  saveSession(r.token,r.user); S.page='dashboard'; S.counts={leaves:0,att:0}; render(); toast('ආයුබෝවන් '+r.user.name+'! Register වුණා 🎉','ok'); loadPage(); startSync(); setTimeout(()=>enablePush(true),1500);
+ }catch(e){ toast(e.message,'err'); if(e.code==='INVITE'){ S.joinState='bad:'+e.message; render(); } } }
+const _handleJ = handlePageCode;
+handlePageCode = function(code){ if(/^#?join=/.test(String(code||''))){ toast('අලුත් කෙනෙක් register කරන්න මේ link එක එයාගේ phone එකෙන් open කරන්න.',''); return; } return _handleJ(code); };
+
+// ---- admin: make / share / cancel links
+async function inviteMenu(){ const r=await run('adm.invites'); if(!r) return;
+ const open=r.rows.filter(x=>x.status==='OPEN');
+ modal(`<h3>🔗 Register link</h3><p class="muted">අලුත් staff කෙනාට link එක යවන්න. එයා තමන්ගේ විස්තර, photo එක, password එක දාලා register වෙනවා. Link එක <b>එක පාරයි</b>, <b>දවස් 7යි</b>.</p>
+ <button class="btn btn-primary btn-block mt" onclick="inviteNew()">${ic('plus',18)} අලුත් link එකක් හදන්න</button>
+ ${r.rows.length?`<div class="mt" style="max-height:40vh;overflow:auto">${r.rows.map(x=>`<div class="list-item"><div class="grow"><b>${x.status==='OPEN'?'🟢 පාවිච්චි කරන්න පුළුවන්':x.status==='USED'?'✅ '+esc(x.usedBy)+' register වුණා':x.status==='EXPIRED'?'⌛ කාලය ඉවරයි':'✖ Cancel කළා'}</b><small>හැදුවේ ${esc(String(x.created).slice(0,16))} · ${x.status==='OPEN'?'ඉවර වෙන්නේ '+esc(x.expires):''}</small></div>${x.status==='OPEN'?`<a class="link" onclick="inviteCancel('${esc(x.id)}')">Cancel</a>`:''}</div>`).join('')}</div>`:''}
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`); }
+async function inviteNew(){ const r=await run('adm.createInvite'); if(!r) return; S.lastInvite=r.link;
+ const msg='R.G.H Online Shop — staff app එකට register වෙන්න මේ link එක ඔබේ phone එකෙන් open කරන්න: '+r.link;
+ modal(`<h3>✅ Link එක හැදුවා</h3><p class="muted">මේක අලුත් කෙනාට යවන්න. ${esc(r.expires)} වෙනකම් එක පාරක් වැඩ කරනවා.</p>
+ <div class="pw-box" style="font-size:13px;word-break:break-all;user-select:all">${esc(r.link)}</div>
+ <a class="btn btn-block mt" style="background:#16a34a;color:#fff" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">${ic('send',18)} WhatsApp එකෙන් යවන්න</a>
+ <button class="btn btn-ghost btn-block mt" onclick="inviteCopy()">📋 Copy කරන්න</button>
+ <div class="acts"><button class="btn btn-primary" onclick="closeModal()">Done</button></div>`); }
+async function inviteCopy(){ try{ await navigator.clipboard.writeText(S.lastInvite); toast('Copy කළා','ok'); }catch(e){ toast('Link එක ඔබලා අල්ලාගෙන copy කරන්න.',''); } }
+function inviteCancel(id){ confirmDlg('මේ link එක cancel කරන්නද?','ඊට පස්සේ ඒ link එකෙන් register වෙන්න බෑ.','Cancel කරන්න',async()=>{ if(await run('adm.cancelInvite',{id},'Cancel කළා')) inviteMenu(); },true); }
+const _avEmpJ = AV.employees;
+AV.employees = function(){ const h=_avEmpJ(); const k='onclick="editEmp()">'; const i=h.indexOf(k); if(i<0) return h; const j=h.lastIndexOf('<button',i);
+ return h.slice(0,j)+`<button class="btn btn-ghost" style="margin-right:8px" onclick="inviteMenu()">🔗 Register link</button>`+h.slice(j); };
+// ---- admin: people who registered with a link → set join date + salary
+const _avDashJ = AV.dashboard;
+AV.dashboard = function(){ const d=S.d, h=_avDashJ(), n=d.newStaff||[]; if(!n.length) return h;
+ return injectTop(h, `<div class="card mt" style="border:2px solid #6366f1"><div class="card-h"><h3>🆕 අලුත් staff — ආපු දවසයි basic පඩියයි දාන්න</h3></div>${n.map(x=>`<div class="list-item">${avatar(x.name)}<div class="grow"><b>${esc(x.name)}</b><small>Register වුණේ ${esc(String(x.created).slice(0,16))}</small></div><button class="btn btn-primary btn-sm" onclick="setupNew('${esc(x.id)}')">පඩිය දාන්න</button></div>`).join('')}</div>`); };
+async function setupNew(id){ S.setupAfter=id; await go('employees'); setTimeout(()=>{ if(S.d && S.d.rows && S.d.rows.find(x=>x.id===id)) editEmp(id); },300); }
+const _editEmpJ = editEmp;
+editEmp = function(id){ _editEmpJ(id); if(!id) return; const e=S.d.rows.find(x=>x.id===id)||{}; if(e.joinDate || e.salary>0) return;
+ const f=document.getElementById('eSal'); if(!f) return; const d=S.d;
+ f.closest('.field').outerHTML=`<div class="note warn">${ic('info',18)}<span>මේ කෙනා register link එකෙන් ආවේ. ආපු දවසයි basic පඩියයි දාන්න.</span></div>
+ <div class="field mt"><label for="eJoinNew">Join date (වැඩට ආපු දවස)</label><input id="eJoinNew" type="date" class="input" value="${d.today}"></div>
+ <div class="field"><label>Basic salary — first ${d.probationMonths} months</label><div class="input" style="background:#f8fafc"><b>${lkr(d.probationSalary)}</b></div></div>
+ <div class="field"><label for="eReg">Basic salary after ${d.probationMonths} months</label><select id="eReg" class="input">${d.options.map(o=>`<option value="${o}">${lkr(o)}</option>`).join('')}</select></div>`; };
+const _saveEmpJ = saveEmp;
+saveEmp = async function(id){ const j=document.getElementById('eJoinNew'); if(id && j){ if(!j.value) return toast('Join date එක දාන්න.','err');
+  const r=await run('adm.setupJoin',{id,joinDate:j.value,regularSalary:Number(v('eReg'))}); if(!r) return; }
+ return _saveEmpJ(id); };
