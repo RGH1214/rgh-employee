@@ -631,3 +631,79 @@ const _apiP = api;
 api = async function(a,d,q,t){ const r=await _apiP(a,d,q,t); if(a==='sync' && r && r.pushReset) setTimeout(fcmReset,500); return r; };
 // on every open and when the app comes back to the screen: make sure this phone is still connected
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.user && S.token && !S.user.mustChange && pushPref()!=='off') setTimeout(()=>enablePush(true),1500); });
+
+/* ================= WORK FROM HOME + FLEXIBLE PAY (app side) ================= */
+// check-in / check-out away from the shop: ask "work from home?" and send again
+function askWfh(kind,msg){ return new Promise(res=>{ window.__wfhRes=res;
+ modal(`<div class="center"><div style="font-size:54px;line-height:1">🏠</div><h3 class="mt">Work from home ද?</h3><p class="muted">${esc(msg)}</p></div>
+ <div class="note mt">${ic('info',18)}<span>"ඔව්" ඔබුවොත් ${kind==='emp.checkIn'?'check in':'check out'} එක save වෙනවා. Admin approve කළාම තමයි ඒ දවස ගණන් ගන්නේ.</span></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal();__wfhRes(false)">නෑ</button><button class="btn btn-primary" onclick="closeModal();__wfhRes(true)">🏠 ඔව්, work from home</button></div>`);
+ const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }); }
+const _runW = run;
+run = async function(a,d,m){
+ if(a!=='emp.checkIn' && a!=='emp.checkOut') return _runW(a,d,m);
+ try{ const pl=PLD[pageKey()]; const r=await api(a,d,false,pl?{action:pl.action,data:pl.data||{}}:null); PC={}; try{ savePC(); }catch(e){} if(m) toast(m,'ok'); return r; }
+ catch(e){
+  if(e.code==='WFH_ASK'){ const yes=await askWfh(a,e.message); if(!yes) return null;
+   return _runW(a,Object.assign({},d,{wfh:true}), a==='emp.checkIn'?'🏠 Check in කළා — admin approve කරනකම් ඉන්න':''); }
+  if(e.code!=='AUTH') toast(e.message,'err'); return null; } };
+// flexible pay: no late / early money in the check-in questions
+const _doIn = doCheckIn, _doOut = doCheckOut;
+doCheckIn = function(cut){ if(!(S.d&&S.d.flex)) return _doIn(cut);
+ confirmDlg('Check in now?',`Current time: <b>${fmt12(nowHM())}</b>.${LOC_NOTE}`,'Check In',()=>withLoc(async loc=>{ const r=await run('emp.checkIn',{location:loc},'Checked in successfully'); if(r) reload(); })); };
+doCheckOut = function(cut){ if(!(S.d&&S.d.flex)) return _doOut(cut);
+ confirmDlg('Check out now?',`Current time: <b>${fmt12(nowHM())}</b>.${LOC_NOTE}`,'Check Out',()=>withLoc(async loc=>{ const r=await run('emp.checkOut',{location:loc}); if(r){ toast('Checked out — පැය '+(Math.floor((r.worked||0)/60))+' විනාඩි '+((r.worked||0)%60),'ok'); reload(); } })); };
+const WFHS = { PENDING:'⏳ Admin approve කරනකම්', APPROVED:'✅ Approve කළා', REJECTED:'❌ Approve කළේ නෑ' };
+function wfhNote(rec){ if(!rec||!rec.wfh) return ''; const w=rec.wfh;
+ return `<div class="note ${w.in==='REJECTED'||w.out==='REJECTED'?'err':(w.in==='PENDING'||w.out==='PENDING')?'warn':'ok'} mt">🏠<span><b>අද work from home</b><br>Check in: ${WFHS[w.in]||'කඩේ ඉඳන්'}${w.out?'<br>Check out: '+WFHS[w.out]:''}</span></div>`; }
+const _evDashW = EV.dashboard;
+EV.dashboard = function(){ const d=S.d; if(d && d.flex){ d.ot=null; S.otS=null; d.perfect=null; } const h=_evDashW(); return injectTop(h, wfhNote(d&&d.rec)); };
+// the 5:30 OT question never comes for flexible pay
+setInterval(()=>{ if(S.d && S.d.flex) S.otS=null; }, 2000);
+
+// ---- admin: work-from-home page, pop-up with Approve / එපා, dashboard card
+function wfhRowHTML(q,act){ const k=q.kind==='IN'?'Check in':'Check out', ll=(String(q.loc||'').match(/(-?\d+\.\d+),(-?\d+\.\d+)/)||[]);
+ return `<div class="list-item">${avatar(q.name)}<div class="grow"><b>${esc(q.name)} · ${k} ${fmt12(q.time)}</b><small>${niceDate(q.date)}${ll[1]?` · <a class="link" target="_blank" href="${mapLink(ll[1],ll[2])}">📍 map</a>`:''}${!act?' · '+(q.status==='APPROVED'?'✅ '+esc(q.by):'❌ '+esc(q.by)):''}</small></div>
+ ${act?`<button class="btn btn-ghost btn-sm" onclick="decideWfh('${esc(q.id)}',false)">එපා</button><button class="btn btn-primary btn-sm" onclick="decideWfh('${esc(q.id)}',true)">${ic('check',16)} OK</button>`:''}</div>`; }
+function wfhView(){ const d=S.d;
+ return `<div class="grid g2" style="align-items:start"><div class="card"><div class="card-h"><h3>🏠 Approve කරන්න (${d.pending.length})</h3></div>${d.pending.map(q=>wfhRowHTML(q,true)).join('')||'<div class="empty">බලාපොරොත්තුවෙන් ඉන්න කවුරුත් නෑ.</div>'}
+ <div class="hint">${ic('info',15)}<span>OK කළාම check in කරපු වෙලාවේ ඉඳන් වැඩ කළා කියලා ගණන් ගන්නවා. Check in එකට "එපා" කිව්වොත් ඒ දවස absent. Check out එකට "එපා" කිව්වොත් check out එක අයින් වෙනවා (Attendance එකෙන් හරි වෙලාව දාන්න).</span></div></div>
+ <div class="card"><div class="card-h"><h3>Work from home පුළුවන් අය</h3></div>${d.staff.map(e=>`<div class="list-item">${avatar(e.name)}<div class="grow"><b>${esc(e.name)}</b><small>${e.wfh?'🏠 පුළුවන්':'කඩේ විතරයි'}</small></div></div>`).join('')}<div class="hint">${ic('info',15)}<span>වෙනස් කරන්න: Employees → නම → Edit.</span></div></div>
+ <div class="card" style="grid-column:1/-1"><div class="card-h"><h3>කලින් තීරණ</h3></div>${d.recent.map(q=>wfhRowHTML(q,false)).join('')||'<div class="empty">තාම නෑ.</div>'}</div></div>`; }
+async function decideWfh(id,ok){ const r=await run('adm.decideWfh',{id,ok},ok?'Approve කළා ✅':'එපා කිව්වා'); if(r && (S.page==='wfh'||S.page==='dashboard')) reload(); return r; }
+const _pagesW = pages;
+pages = function(){ const P=_pagesW(); if(!(S.user && S.user.role==='ADMIN')) return P;
+ const out={}; Object.keys(P).forEach(k=>{ out[k]=P[k]; if(k==='attendance') out.wfh={t:'Work from home',i:'home',load:()=>api('adm.wfh'),v:()=>wfhView()}; }); return out; };
+const _handleW = handlePageCode;
+handlePageCode = function(code){ const c=String(code||'').replace(/^#/,''); if(c.indexOf('wfh')===0 && S.user && S.user.role==='ADMIN') return go('wfh'); return _handleW(code); };
+const _avDashW = AV.dashboard;
+AV.dashboard = function(){ const d=S.d; const h=_avDashW(); const w=d.wfhPending||[]; if(!w.length) return h;
+ return injectTop(h, `<div class="card mt" style="border:2px solid #f59e0b"><div class="card-h"><h3>🏠 Work from home — approve කරන්න (${w.length})</h3><button class="btn btn-ghost btn-sm" onclick="go('wfh')">All →</button></div>${w.slice(0,5).map(q=>wfhRowHTML(q,true)).join('')}</div>`); };
+// the pop-up for a work-from-home request gets its own Approve / එපා buttons
+const _pumpW = pumpNotif;
+pumpNotif = function(){ if(nqShowing && !document.getElementById('nqPop')){ NQ.unshift(nqShowing); nqShowing=null; }   // a pop-up was closed by another screen: show it again
+ const n=NQ[0]; if(!nqShowing && n && String(n.page||'').indexOf('wfh:')===0 && !document.hidden && S.user && S.user.role==='ADMIN'){
+  const m=document.getElementById('modal'); if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
+  NQ.shift(); nqShowing=n; chime(true); const id=n.page.slice(4);
+  modal(`<div id="nqPop" class="nq"><div class="nq-ic">🏠</div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small class="muted">${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}${NQ.length?' · තව '+NQ.length+' ක් තියෙනවා':''}</small></div>
+  <div class="acts"><button class="btn btn-ghost" onclick="ackNotif(false)">පස්සේ</button><button class="btn btn-red solid" onclick="wfhPop('${esc(id)}',false)">එපා</button><button class="btn btn-primary" onclick="wfhPop('${esc(id)}',true)">${ic('check',18)} OK</button></div>`);
+  const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; return; }
+ return _pumpW(); };
+async function wfhPop(id,ok){ const r=await decideWfh(id,ok); if(r) ackNotif(false); }
+
+// ---- admin: employee settings (work from home + pay)
+const _editEmpW = editEmp;
+editEmp = function(id){ _editEmpW(id); if(!id) return; const e=S.d.rows.find(x=>x.id===id)||{}, st=document.getElementById('eEmP'); if(!st) return;
+ st.closest('.grid').insertAdjacentHTML('afterend',`<div class="card" style="background:#f8fafc;box-shadow:none;border:1px solid var(--line);margin-bottom:14px"><b>🏠 Work from home සහ පඩි ක්‍රමය</b>
+ <label class="mt" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;flex-wrap:nowrap"><input type="checkbox" id="eWfh" ${e.wfh?'checked':''} style="width:20px;height:20px;flex:none;margin-top:2px"><span>Work from home කරන්න පුළුවන් (කඩෙන් පිට check in කළාම admin approve කරනවා)</span></label>
+ <div class="field mt"><label for="ePay">පඩි ක්‍රමය</label><select id="ePay" class="input" onchange="document.getElementById('ePayFromW').style.display=this.value==='FLEX'?'':'none'"><option value="">සාමාන්‍ය (පරක්කුවට කැපීම, OT, bonus)</option><option value="FLEX" ${e.payMode==='FLEX'?'selected':''}>Flexible — check in / out විතරයි</option></select></div>
+ <div class="field" id="ePayFromW" style="${e.payMode==='FLEX'?'':'display:none'}"><label for="ePayFrom">කවදා ඉඳන්ද?</label><input id="ePayFrom" type="date" class="input" value="${esc(e.payFrom||'')}">
+ <div class="hint">${ic('info',15)}<span>Flexible: පරක්කුවට / කලින් යන එකට කපන්නේ නෑ, OT, perfect bonus, delivery bonus නෑ. පැය 4ට අඩු දවස බාග දවසක්. නිවාඩු 4, නොගත්ත නිවාඩු bonus, advance/loan අනිත් අයට වගේමයි.</span></div></div></div>`); };
+const _saveEmpW = saveEmp;
+saveEmp = async function(id){ if(id && document.getElementById('ePay')){
+  const e=S.d.rows.find(x=>x.id===id)||{}, wfh=document.getElementById('eWfh').checked, payMode=v('ePay'), payFrom=v('ePayFrom');
+  if(payMode==='FLEX' && !payFrom) return toast('Flexible පඩිය පටන් ගන්න දවස තෝරන්න.','err');
+  if(wfh!==!!e.wfh || payMode!==(e.payMode||'') || (payMode==='FLEX' && payFrom!==(e.payFrom||''))){ const r=await run('adm.saveEmpOptions',{empId:id,wfh,payMode,payFrom}); if(!r) return; } }
+ return _saveEmpW(id); };
+
+setInterval(()=>{ if(S.user && !document.hidden) pumpNotif(); }, 5000);
