@@ -830,3 +830,32 @@ const _evDashM = EV.dashboard;
 EV.dashboard = function(){ const d=S.d, h=_evDashM(); if(d&&d.month) setTimeout(()=>bonusCelebrate(d.month),1200); return d&&d.month ? injectTop(h, monthPayCard(d.month)) : h; };
 const _evSalM = EV.salary;
 EV.salary = function(){ const p=S.d, h=_evSalM(); return p&&p.month ? monthPayCard(p.month)+'<div style="height:14px"></div>'+h : h; };
+
+/* ---------------- 8:45 start + grace time countdown ---------------- */
+const _lossBoxG = lossBox;
+lossBox = function(d){
+  const rec=d&&d.rec, R=(d&&d.rules)||{}; if(!R.start||!R.inCut) return _lossBoxG(d);
+  if(rec&&(rec.in||rec.type==='ABSENT')) return _lossBoxG(d); if(d.leaveToday==='FULL'||d.today!==localToday()||d.flex) return _lossBoxG(d);
+  const now=toMin(nowHM()); if(now<=toMin(R.start)||now>toMin(R.inCut)) return _lossBoxG(d);
+  return `<div class="grace-box" id="graceBox"><span id="lossAmt" hidden></span><div class="gr-t">⏳ සහන කාලය · ඉක්මනට check in වෙන්න!</div>
+   <div class="gr-c" id="graceT">${graceLeft(R)}</div><div class="gr-s">${fmt12(R.inCut)} න් පස්සේ පඩි කැපෙනවා${localToday()>=(R.graceFrom||'2027-01-01')?' · '+fmt12(R.start)+' ට පස්සේ ආපු නිසා මේ මාසේ perfect bonus එක නැති වෙනවා':''}</div></div>`;
+};
+function graceLeft(R){ const n=new Date(), end=toMin(R.inCut)*60, cur=n.getHours()*3600+n.getMinutes()*60+n.getSeconds(), left=Math.max(0,end+59-cur); return String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'); }
+setInterval(()=>{ const el=document.getElementById('graceT'); if(!el) return; const R=(S.d&&S.d.rules)||{}; if(!R.inCut) return; if(toMin(nowHM())>toMin(R.inCut)){ render(); return; } el.textContent=graceLeft(R); },1000);
+
+/* ---------------- stay until 5:25 (admin says there is work today) ---------------- */
+function stayActive(){ const d=S.d; if(!d||!d.stay||d.flex) return null; const rec=d.rec||d.today; if(!rec||typeof rec!=='object'||!rec.in||rec.out||rec.type==='ABSENT') return null; return toMin(nowHM())<toMin(d.stay.until)?d.stay:null; }
+const _evDashS = EV.dashboard;
+EV.dashboard = function(){ const h=_evDashS(), s=stayActive(); if(!s) return h;
+ return injectTop(h, `<div class="stay-box">🕔 <b>අද ${fmt12(s.until)} දක්වා ඉන්න</b><small>අද වැඩ තියෙනවා. ${fmt12(s.until)} ට කලින් check out කළොත් මේ මාසේ perfect bonus එක නැති වෙනවා.</small></div>`); };
+const _doOutS = doCheckOut;
+doCheckOut = function(cut){ const s=stayActive(); if(!s) return _doOutS(cut);
+ return confirmDlg('අද '+fmt12(s.until)+' දක්වා ඉන්න කිව්වා',`දැන් check out කළොත් <b class="neg">මේ මාසේ perfect bonus එක නැති වෙනවා.</b> තාමත් check out කරන්නද?`,'ඔව්, check out',()=>_doOutS(cut),true); };
+const _avDashS = AV.dashboard;
+AV.dashboard = function(){ const d=S.d, h=_avDashS(); if(!d||!d.stayAt) return h; const until=d.stay?d.stay.until:d.stayAt, past=toMin(nowHM())>=toMin(until);
+ if(!d.stay && past) return h;
+ return injectTop(h, `<div class="card mt stay-adm"><div class="card-h"><h3>🕔 අද වැඩ තියෙනවද?</h3></div>${d.stay
+  ? `<div class="list-item"><div class="grow"><b>අද ${fmt12(d.stay.until)} දක්වා ඉන්න කියලා තියෙන්නේ</b><small>${fmt12(d.stay.at)} ට කිව්වා · ඊට කලින් check out කරන අයට perfect bonus නෑ</small></div>${past?'':`<button class="btn btn-ghost btn-sm" onclick="stayCancel()">Cancel</button>`}</div>`
+  : `<div class="list-item"><div class="grow"><small>වැඩ තියෙන දවසට ඔබන්න. Check in වෙලා ඉන්න හැමෝටම notification එකක් යනවා. අමතර පඩියක් නෑ.</small></div><button class="btn btn-primary btn-sm" onclick="stayLate('${until}')">${fmt12(until)} දක්වා ඉන්න කියන්න</button></div>`}</div>`); };
+function stayLate(u){ confirmDlg('අද '+fmt12(u)+' දක්වා ඉන්න කියන්නද?','Check in වෙලා ඉන්න හැමෝටම notification එකක් යනවා. '+fmt12(u)+' ට කලින් check out කරන අයට මේ මාසේ perfect bonus එක නැති වෙනවා.','ඔව්, කියන්න',async()=>{ const r=await run('adm.stayLate',{},'කිව්වා ✅'); if(r) go('dashboard'); }); }
+function stayCancel(){ confirmDlg('අද ඉන්න කිව්ව එක cancel කරන්නද?','Staff ලාට "අද ඉන්න ඕන නෑ" කියලා notification එකක් යනවා.','Cancel කරන්න',async()=>{ const r=await run('adm.stayCancel',{},'Cancel කළා'); if(r) go('dashboard'); },true); }
