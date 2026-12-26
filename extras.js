@@ -802,3 +802,17 @@ const _saveEmpJ = saveEmp;
 saveEmp = async function(id){ const j=document.getElementById('eJoinNew'); if(id && j){ if(!j.value) return toast('Join date එක දාන්න.','err');
   const r=await run('adm.setupJoin',{id,joinDate:j.value,regularSalary:Number(v('eReg'))}); if(!r) return; }
  return _saveEmpJ(id); };
+
+/* ---------------- this month's salary: full amount first, then every + and − ---------------- */
+function monthPayCard(m){ if(!m) return ''; const mo=MONTHS[+m.ym.slice(5)-1];
+ return `<div class="card mt mpay"><div class="card-h"><h3>💰 ${mo} මාසේ ඔයාගේ පඩිය</h3><a class="link" onclick="go('salary')">විස්තර →</a></div>
+ <div class="mp-now">LKR ${bnum(m.now)}</div>
+ <div class="muted" style="font-size:12.5px">${m.items.length?'සම්පූර්ණ පඩිය LKR '+bnum(m.full)+' · වෙනස්කම් පහළින්':'නිවාඩු 4ම නොගෙන වැඩ කළොත් ලැබෙන සම්පූර්ණ පඩිය'}</div>
+ <div class="mp-list"><div class="mp-row"><span>සම්පූර්ණ පඩිය<small>basic + නොගත්ත නිවාඩු bonus</small></span><b>${bnum(m.full)}</b></div>
+ ${m.items.map(i=>`<div class="mp-row"><span>${esc(i.t)}${i.s?`<small>${esc(i.s)}</small>`:''}</span><b class="${i.a<0?'neg':'pos'}">${i.a<0?'−':'+'} ${bnum(Math.abs(i.a))}</b></div>`).join('')}
+ <div class="mp-row tot"><span>දැනට ඔයාගේ පඩිය</span><b>LKR ${bnum(m.now)}</b></div></div>
+ </div>`; }
+const _evDashM = EV.dashboard;
+EV.dashboard = function(){ const d=S.d, h=_evDashM(); return d&&d.month ? injectTop(h, monthPayCard(d.month)) : h; };
+const _evSalM = EV.salary;
+EV.salary = function(){ const p=S.d, h=_evSalM(); return p&&p.month ? monthPayCard(p.month)+'<div style="height:14px"></div>'+h : h; };
