@@ -391,13 +391,14 @@ function acked(){ try{ return JSON.parse(store.get(ackKey())||'[]'); }catch(e){ 
 function setAcked(list){ store.set(ackKey(), JSON.stringify(list.slice(-200))); }
 const nKey = n => n.id || ('t'+n.at);
 const NO_POP = { checkin:1, ot:1, notices:1 };
-function enqueueNotif(n){ if(!n||!S.user) return; if(NO_POP[n.page]||n.page==='chat:TEAM') return;   // team group messages: no pop-up const k=nKey(n);
+function enqueueNotif(n){ if(!n||!S.user) return; if(NO_POP[n.page]||n.page==='chat:TEAM') return;   // team group messages: no pop-up
+ const k=nKey(n);
  if(acked().includes(k) || NQ.some(x=>nKey(x)===k) || (nqShowing&&nKey(nqShowing)===k)) return;
  if(S.page==='chat' && String(n.page||'')==='chat:'+S.chatCh && !document.hidden) return;   // already looking at that chat
  NQ.push(n); NQ.sort((a,b)=>a.at-b.at); pumpNotif(); }
 function pumpNotif(){ if(nqShowing||!NQ.length||document.hidden) return; const m=document.getElementById('modal');
  if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
- const n=NQ.shift(); nqShowing=n; beep();
+ const n=NQ.shift(); nqShowing=n; chime();
  const when=new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
  modal(`<div id="nqPop" class="nq"><div class="nq-ic">${ic('bell',26)}</div><h3>${esc(n.title)}</h3><p>${esc(n.body).replace(/\n/g,'<br>')}</p><small class="muted">${esc(when)}${NQ.length?' · තව '+NQ.length+' ක් තියෙනවා':''}</small></div>
  <div class="acts">${n.page?`<button class="btn btn-ghost" onclick="ackNotif(true)">බලන්න</button>`:''}<button class="btn btn-primary" onclick="ackNotif(false)">${ic('check',18)} OK</button></div>`);
@@ -438,3 +439,119 @@ async function verCheck(){ if(Date.now()-verChecked<300000||!navigator.onLine) r
  }catch(e){} }
 setTimeout(verCheck,3000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) verCheck(); });
+
+
+/* ================= notification sound: soft 3-note chime ================= */
+let chimeWaiting = false;
+function chime(strong){
+ try{
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended'){ audioCtx.resume().catch(()=>{}); if(audioCtx.state==='suspended'){ chimeWaiting=true; return; } }
+  const notes = strong ? [784,988,1175,1568] : [880,1109,1319];        // G-B-D-G  /  A-C#-E (bright and friendly)
+  const t0=audioCtx.currentTime+.02, master=audioCtx.createGain(); master.gain.value=.55; master.connect(audioCtx.destination);
+  notes.forEach((f,i)=>{ const t=t0+i*.13;
+   [[f,'sine',.34],[f*2,'sine',.08],[f*3,'triangle',.03]].forEach(([fr,type,vol])=>{   // soft bell: tone + two quiet overtones
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type=type; o.frequency.value=fr;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(0.0001,t+(i===notes.length-1?1.1:.55));
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+1.2); });
+  });
+  if(navigator.vibrate) try{ navigator.vibrate(strong?[180,90,180,90,260]:[120,70,160]); }catch(e){}
+ }catch(e){}
+}
+document.addEventListener('pointerdown',()=>{ if(chimeWaiting){ chimeWaiting=false; setTimeout(()=>chime(),60); } },{capture:true});
+beep = function(strong){ chime(strong); };
+
+/* ================= notifications stay on once turned on ================= */
+const pushKey = () => 'rgh_push_'+(S.user?S.user.id:'');
+const _enablePush0 = enablePush;
+enablePush = async function(silent){
+ // already allowed on this phone: never ask again, just keep the phone connected quietly
+ if(silent && 'Notification' in window && Notification.permission==='granted' && fbOn() && 'serviceWorker' in navigator) return quietFcmListen();
+ await _enablePush0(silent);
+ if('Notification' in window && Notification.permission==='granted'){ S.fcmBound=true; const last=JSON.parse(store.get(pushKey())||'{}'); store.set(pushKey(), JSON.stringify({on:1,t:Date.now(),tok:last.tok})); }
+};
+let fcmBusy=false;
+async function quietFcmListen(){ if(fcmBusy||!S.user) return; fcmBusy=true;
+ try{ await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','notifications');
+  await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js','notifications');
+  if(!firebase.apps.length) firebase.initializeApp({apiKey:FB.apiKey,authDomain:FB.authDomain,projectId:FB.projectId,messagingSenderId:FB.messagingSenderId,appId:FB.appId});
+  const reg=await navigator.serviceWorker.ready, m=firebase.messaging(); S.fcmOn=true;
+  let last={}; try{ last=JSON.parse(store.get(pushKey())||'{}'); }catch(e){}
+  const t=await m.getToken({vapidKey:FB.vapidKey,serviceWorkerRegistration:reg});
+  // tell the server only when the phone's key changed, or once every 12 hours (keeps it active, saves time)
+  if(t && (t!==last.tok || Date.now()-(last.t||0) > 12*3600000)){ await api('push.register',{token:t},true); last.t=Date.now(); }
+  store.set(pushKey(), JSON.stringify({on:1,t:last.t||Date.now(),tok:t||last.tok}));
+  if(!S.fcmBound){ S.fcmBound=true; m.onMessage(p=>{ const n=p.notification||p.data||{}; showFresh({title:n.title||'RGH',body:n.body||'',page:(p.data||{}).page||'',at:Date.now()}); syncTick(); }); }
+ }catch(e){} finally{ fcmBusy=false; }
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.user && S.token && !S.user.mustChange) enablePush(true); });
+
+/* ================= BUDGET MANAGER (budget holder + admin only) ================= */
+const BCAT = { TRANSPORT:{n:'Transport',l:'T',c:'t'}, WAGE:{n:'වැටුප්',l:'W',c:'w'}, OTHER:{n:'වෙනත්',l:'O',c:'o'} };
+const bnum = n => Math.round(Number(n)||0).toLocaleString('en-US');
+const canBudget = () => !!(S.user && (S.user.role==='ADMIN' || S.user.budget));
+const _pagesB = pages;
+pages = function(){ const P=_pagesB(); if(!canBudget()) return P;
+ const out={}; Object.keys(P).forEach(k=>{ out[k]=P[k]; if(k==='dashboard') out.budget={t:'Budget Manager',i:'wallet',load:()=>api('budget',{ym:S.bYM}),v:()=>budgetView()}; });
+ return out; };
+const _pageKeyB = pageKey;
+pageKey = p => _pageKeyB(p)+'|'+(S.bYM||'');
+const _handleB = handlePageCode;
+handlePageCode = function(code){ if(String(code||'').replace(/^#/,'')==='budget'){ if(canBudget()) return go('budget'); return; } return _handleB(code); };
+// a person who was already logged in gets the Budget tab without logging in again
+const _startSyncB = startSync;
+startSync = function(){ _startSyncB(); setTimeout(async()=>{ try{ const u=await api('me',{},true); if(S.user && !!u.budget!==!!S.user.budget){ S.user.budget=!!u.budget; saveSession(S.token,S.user); render(); } }catch(e){} },1500); };
+
+function bDayLabel(d,today){ if(d===today) return 'අද'; const y=new Date(today+'T00:00:00Z'); y.setUTCDate(y.getUTCDate()-1); if(d===y.toISOString().slice(0,10)) return 'ඊයේ';
+ const p=d.split('-').map(Number); return p[2]+' '+MONTHS[p[1]-1].slice(0,3); }
+function budgetView(){ const d=S.d, admin=d.isAdmin, low=d.balance<d.alert;
+ const ymNow=d.today.slice(0,7), [yy,mm]=d.ym.split('-').map(Number);
+ const groups={}; d.items.forEach(x=>{ (groups[x.date]=groups[x.date]||[]).push(x); });
+ const pendSum=d.pending.reduce((a,b)=>a+b.amount,0);
+ const row = x => { const c=x.kind==='IN'?null:BCAT[x.cat]||BCAT.OTHER;
+  return `<div class="bm-row${x.canDelete?' tap':''}" ${x.canDelete?`onclick="bDel('${esc(x.id)}')"`:''}><div class="bm-b ${c?c.c:'in'}">${c?c.l:'+'}</div><div class="grow"><b>${esc(x.desc)}</b><small>${c?esc(c.n):esc(x.by||'Admin')}${x.time?' · '+fmt12(x.time):''}</small></div><b class="${x.kind==='IN'?'bm-in':'bm-out'}">${x.kind==='IN'?'+':'−'} ${bnum(x.amount)}</b></div>`; };
+ return `<div class="bm">
+ <div class="bm-hero${low?' low':''}">
+  <div class="bm-top"><span>Budget Manager · ${esc(d.holder)}</span><span class="bm-month"><a onclick="bMonth(-1)" aria-label="Previous month">‹</a>${MONTHS[mm-1].slice(0,3)} ${yy}<a onclick="bMonth(1)" aria-label="Next month" ${d.ym>=ymNow?'class="off"':''}>›</a></span></div>
+  <h2>ඉතිරි මුදල</h2>
+  <div class="bm-bal">LKR ${bnum(d.balance)}</div>
+  <div class="bm-sub">${d.ym===ymNow?'මේ මාසේ':MONTHS[mm-1]+' මාසේ'} ලැබුණා LKR ${bnum(d.received)} · වියදම් LKR ${bnum(d.spent)}</div>
+  ${low?`<div class="bm-low">${ic('info',15)} රු. ${bnum(d.alert)} ට වඩා අඩුයි${admin?'':' · Admin ට පණිවිඩයක් ගියා'}</div>`:''}
+ </div>
+ <div class="bm-cats">${Object.keys(BCAT).map(k=>`<div><div>${BCAT[k].n}</div><b>${bnum(d.cats[k])}</b></div>`).join('')}</div>
+ ${d.pending.length?`<div class="bm-pend" onclick="bPending()">${ic('coins',20)}<div class="grow"><b>${admin?'එයාට තාම ලැබුණා කියලා නෑ':'Admin මුදල් දුන්නා'}: LKR ${bnum(pendSum)}</b><small>${admin?'IMESHA "ලැබුණා" එබුවම ඉතිරියට එකතු වෙනවා':'ලැබුණා නම් මෙතන ඔබලා mark කරන්න'}</small></div><span class="link">${admin?'බලන්න':'ලැබුණා'}</span></div>`:''}
+ <div class="bm-acts">${admin?`<button class="bm-btn g" onclick="bGive()">+ මුදල් දෙන්න</button>`:`<button class="bm-btn r" onclick="bAdd()">− වියදමක්</button><button class="bm-btn g" onclick="bPending()">+ මුදල් ලැබුණා</button>`}</div>
+ ${Object.keys(groups).length?Object.keys(groups).map(day=>`<div class="bm-day">${bDayLabel(day,d.today)}</div><div class="bm-list">${groups[day].map(row).join('')}</div>`).join(''):`<div class="bm-list"><div class="empty">මේ මාසේ තාම මුකුත් නෑ.</div></div>`}
+ ${!admin&&d.items.some(x=>x.canDelete)?`<div class="hint">${ic('info',15)}<span>අද ලියපු වියදමක් වැරදි නම් ඒක ඔබලා මකන්න පුළුවන්.</span></div>`:''}
+ </div>`; }
+function bMonth(n){ const cur=S.bYM||S.d.ym, now=S.d.today.slice(0,7); let [y,m]=cur.split('-').map(Number); m+=n; if(m<1){m=12;y--;} if(m>12){m=1;y++;} const ym=y+'-'+pad(m); if(ym>now) return; S.bYM=ym===now?'':ym; go('budget'); }
+function bAdd(){ const today=S.d.today; S.bCat='';
+ modal(`<h3>− වියදමක් ලියන්න</h3>
+ <div class="field mt"><label>මොකටද?</label><div class="bm-pick">${Object.keys(BCAT).map(k=>`<button type="button" data-c="${k}" class="bm-b-big ${BCAT[k].c}" onclick="bPick('${k}')"><span class="bm-b ${BCAT[k].c}">${BCAT[k].l}</span>${BCAT[k].n}</button>`).join('')}</div></div>
+ <div class="field"><label for="bAmt">මුදල (LKR)</label><input id="bAmt" class="input" type="number" inputmode="numeric" min="1" step="1" placeholder="1200"></div>
+ <div class="field"><label for="bDesc">විස්තරය</label><input id="bDesc" class="input" maxlength="100" placeholder="උදා: Koombiyo branch එකට three-wheel"></div>
+ <div class="field"><label for="bDate">දවස</label><input id="bDate" class="input" type="date" value="${today}" max="${today}"></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="bSave()">${ic('check',18)} Save</button></div>`); }
+function bPick(k){ S.bCat=k; document.querySelectorAll('.bm-b-big').forEach(b=>b.classList.toggle('on',b.dataset.c===k)); }
+async function bSave(){ const amount=Number(v('bAmt')), desc=(v('bDesc')||'').trim(), date=v('bDate');
+ if(!S.bCat) return toast('Transport, වැටුප් හෝ වෙනත් තෝරන්න.','err');
+ if(!(amount>0)) return toast('මුදල දාන්න.','err');
+ if(desc.length<2) return toast('මොකටද වියදම් කළේ කියලා ලියන්න.','err');
+ const r=await run('budget.addExpense',{category:S.bCat,amount,desc,date}); if(!r) return; closeModal();
+ toast(r.low?'Save වුණා. ඉතිරිය අඩුයි, admin ට කිව්වා.':'Save වුණා ✓', r.low?'':'ok'); reload(); }
+function bDel(id){ const x=S.d.items.find(i=>i.id===id); if(!x) return;
+ confirmDlg('මේ වියදම මකන්නද?',`<b>${esc(x.desc)}</b> · LKR ${bnum(x.amount)}`,'මකන්න',async()=>{ if(await run('budget.deleteExpense',{id},'මැකුවා')) reload(); },true); }
+function bPending(){ const d=S.d, admin=d.isAdmin;
+ if(!d.pending.length) return toast(admin?'දීලා තියෙන හැම මුදලක්ම ලැබුණා කියලා mark කරලා.':'Admin තාම අලුත් මුදලක් දීලා නෑ.','');
+ modal(`<h3>${admin?'තාම ලැබුණා කියලා නැති මුදල්':'Admin දුන්න මුදල්'}</h3><div class="mt">${d.pending.map(f=>`<div class="list-item"><div class="bm-b in">+</div><div class="grow"><b>LKR ${bnum(f.amount)}</b><small>${esc(f.note||'')}${f.note?' · ':''}${esc(f.by)} · ${esc(String(f.at).slice(0,16))}</small></div>${admin?`<button class="btn btn-ghost" style="padding:8px 12px" onclick="bCancel('${esc(f.id)}')">Cancel</button>`:`<button class="btn btn-primary" style="padding:8px 14px" onclick="bRecv('${esc(f.id)}')">${ic('check',16)} ලැබුණා</button>`}</div>`).join('')}</div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`); }
+async function bRecv(id){ const r=await run('budget.receive',{id}); if(!r) return; closeModal(); toast('ලැබුණා ✓ ඉතිරිය LKR '+bnum(r.balance),'ok'); reload(); }
+function bCancel(id){ confirmDlg('මේ මුදල cancel කරන්නද?','IMESHA ට තාම ලැබුණා කියලා නැති නිසා cancel කරන්න පුළුවන්.','Cancel කරන්න',async()=>{ if(await run('adm.budgetCancel',{id},'Cancel කළා')) reload(); },true); }
+function bGive(){ modal(`<h3>+ මුදල් දෙන්න</h3><p class="muted">IMESHA ට notification එකක් යනවා. එයා "ලැබුණා" එබුවම ඉතිරියට එකතු වෙනවා.</p>
+ <div class="field mt"><label for="bgAmt">මුදල (LKR)</label><input id="bgAmt" class="input" type="number" inputmode="numeric" min="1" step="1" placeholder="20000"></div>
+ <div class="field"><label for="bgNote">සටහන (ඕන නම්)</label><input id="bgNote" class="input" maxlength="100" placeholder="උදා: දෙසැම්බර් transport"></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="bGiveSave()">${ic('send',18)} දෙන්න</button></div>`); }
+async function bGiveSave(){ const amount=Number(v('bgAmt')), note=(v('bgNote')||'').trim(); if(!(amount>0)) return toast('මුදල දාන්න.','err');
+ const r=await run('adm.budgetGive',{amount,note}); if(!r) return; closeModal(); toast('දුන්නා. IMESHA ට කිව්වා ✓','ok'); reload(); }
+const _showFreshB = showFresh;
+showFresh = function(n){ _showFreshB(n); if(n && n.page==='budget' && S.page==='budget' && !document.hidden) setTimeout(reload,400); };
