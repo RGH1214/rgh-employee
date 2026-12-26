@@ -2,7 +2,7 @@
    Caches only the app screens (HTML/CSS/JS/icons) so the app opens fast.
    Data (attendance, leave, salary, chat) is NEVER cached: it always needs internet.
    Also shows phone notifications (Firebase Cloud Messaging) when the app is closed. */
-const CACHE = 'rgh-app-v9';
+const CACHE = 'rgh-app-v11';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './extras.js', './config.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-64.png'];
 try { importScripts('./config.js'); } catch (e) {}
@@ -21,7 +21,28 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // API calls go straight to the network
-  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {       // network first (always re-checked), so updates appear at once
+  const isPage = e.request.mode === 'navigate';
+  if (/[?&]v=\d/.test(url.search) || /\/icons\//.test(url.pathname)) {      // versioned files never change: phone copy first (fast)
+    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return res; })));
+    return;
+  }
+  if (isPage) {                                                               // the page: show the saved copy at once, check for a new one in the background
+    const key = './index.html';
+    e.respondWith(caches.match(key).then(hit => {
+      const net = fetch(e.request, { cache: 'no-cache' }).then(async res => {
+        if (res.ok) {
+          const text = await res.clone().text(), old = hit ? await hit.clone().text() : '';
+          await caches.open(CACHE).then(x => x.put(key, res.clone()));
+          if (hit && text !== old) self.clients.matchAll({ type: 'window' }).then(l => l.forEach(c => c.postMessage({ updated: true })));
+        }
+        return res;
+      }).catch(() => hit);
+      if (hit) { e.waitUntil(net); return hit; }
+      return net.then(r => r || caches.match(key));
+    }));
+    return;
+  }
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {       // anything else: network first
     const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
 });
