@@ -905,7 +905,9 @@ function festApply(){
 new MutationObserver(()=>{ const host=document.querySelector('.content')||document.querySelector('.login-card'); if(host && !host.querySelector(':scope > .fest-banner') && festToday()) festApply(); }).observe(document.getElementById('app'),{childList:true,subtree:true});
 setInterval(festApply, 60*60*1000);
 
-render();
-festApply();
-if(S.user && S.token) festRefresh();
-if(S.user && S.token){ const code=location.hash.slice(1); if(code){ history.replaceState(null,'',location.pathname); handlePageCode(code); } else loadPage(); startSync(); enablePush(true); }
+/* start after every script (extras.js too) has loaded */
+document.addEventListener('DOMContentLoaded', () => {
+ render();
+ festApply();
+ if(S.user && S.token){ const code=location.hash.slice(1); if(code){ history.replaceState(null,'',location.pathname); handlePageCode(code); } else loadPage(); startSync(); setTimeout(festRefresh,3000); setTimeout(()=>enablePush(true),2000); }
+});
