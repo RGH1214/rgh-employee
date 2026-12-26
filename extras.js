@@ -297,3 +297,65 @@ const _startSync = startSync;
 startSync = function(){ _startSync(); loadPhotoMap(); };
 setInterval(()=>{ if(S.token&&!document.hidden) loadPhotoMap(); }, 300000);
 setInterval(()=>{ if(S.page==='dashboard'&&S.user&&S.user.role==='EMPLOYEE'&&!document.hidden) checkNotices(); }, 130000);
+
+/* ---------------- better GPS: watch for a few seconds and keep the most accurate reading ---------------- */
+getLoc = function(maxWait, goodAcc){ maxWait=maxWait||10000; goodAcc=goodAcc||50;
+ return new Promise((ok,bad)=>{
+  if(!navigator.geolocation) return bad(new Error('This phone/browser cannot share location.'));
+  busy(true); let best=null, id=null, done=false;
+  const finish=(err)=>{ if(done) return; done=true; try{ navigator.geolocation.clearWatch(id); }catch(e){} clearTimeout(t); busy(false); best?ok(best):bad(err||new Error('Could not get your location. Turn on GPS and try again.')); };
+  const t=setTimeout(()=>finish(),maxWait);
+  id=navigator.geolocation.watchPosition(p=>{ const r={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}; if(!best||r.acc<best.acc) best=r; if(best.acc<=goodAcc) finish(); },
+   e=>{ if(e.code===1) finish(new Error('Location is blocked. Allow it: Chrome ⋮ → Settings → Site settings → Location → allow this app. Also turn on phone GPS.')); },
+   {enableHighAccuracy:true,timeout:maxWait,maximumAge:0});
+ }); };
+
+/* ---------------- shop location: live GPS reading, or paste from Google Maps ---------------- */
+let shopWatch=null, shopBest=null;
+function stopShopWatch(){ if(shopWatch!=null){ try{ navigator.geolocation.clearWatch(shopWatch); }catch(e){} shopWatch=null; } }
+setShopHere = function(){ shopBest=null; stopShopWatch();
+ modal(`<h3>📍 Shop location</h3>
+ <p class="muted" style="font-size:13.5px">Shop එක ඇතුළේ (හොඳයි නම් දොර ළඟ / window ළඟ) phone එකේ GPS on කරලා ඉන්න. GPS accuracy එක ±100 m ට අඩු වුණාම Save කරන්න පුළුවන්.</p>
+ <div class="gps-live" id="gpsLive"><div class="spin sm"></div><span>GPS හොයනවා…</span></div>
+ <button class="btn btn-primary btn-block mt" id="gpsSave" disabled onclick="saveShopLoc(shopBest)">${ic('check',18)} මේ location එක Save කරන්න</button>
+ <details class="det mt"><summary>GPS වැඩ නැත්නම් — Google Maps එකෙන් දාන්න</summary>
+ <p class="muted" style="font-size:13px">Google Maps එකේ shop එක තියෙන තැන ඇඟිල්ලෙන් ඔබාගෙන ඉන්න (pin එකක් වැටෙනවා). උඩ පේන අංක දෙක (උදා: <b>5.94512, 80.54321</b>) copy කරලා මෙතන paste කරන්න. Maps link එකත් paste කරන්න පුළුවන්.</p>
+ <input id="shopManual" class="input" placeholder="5.94512, 80.54321" inputmode="text">
+ <button class="btn btn-ghost btn-block mt" onclick="saveShopManual()">${ic('check',18)} මේ අංක Save කරන්න</button></details>
+ <div class="acts"><button class="btn btn-ghost" onclick="stopShopWatch();closeModal()">Cancel</button></div>`);
+ if(!navigator.geolocation){ document.getElementById('gpsLive').innerHTML='<span class="neg">මේ phone එකෙන් location දෙන්න බෑ. පහළින් Google Maps අංක දාන්න.</span>'; return; }
+ shopWatch=navigator.geolocation.watchPosition(p=>{ const r={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)}; if(!shopBest||r.acc<shopBest.acc) shopBest=r;
+   const box=document.getElementById('gpsLive'), btn=document.getElementById('gpsSave'); if(!box){ stopShopWatch(); return; }
+   const ok=shopBest.acc<=100; box.innerHTML=`<span style="font-size:22px">${ok?'✅':'⏳'}</span><span>Accuracy <b class="${ok?'pos':'neg'}">±${shopBest.acc} m</b>${ok?'':' — තව ටිකක් ඉන්න…'}<br><a class="link" href="${mapLink(shopBest.lat,shopBest.lng)}" target="_blank" rel="noopener">${shopBest.lat.toFixed(6)}, ${shopBest.lng.toFixed(6)} (Map එකේ බලන්න)</a></span>`; if(btn) btn.disabled=!ok; },
+  e=>{ const box=document.getElementById('gpsLive'); if(box) box.innerHTML=`<span class="neg">${e.code===1?'Location අවසර නෑ. Chrome ⋮ → Settings → Site settings → Location → මේ app එකට Allow කරන්න. Phone එකේ GPS (Location) on කරන්න.':'GPS ලැබෙන්නේ නෑ. Phone එකේ Location on කරලා එළියට ළං වෙන්න, නැත්නම් පහළින් Google Maps අංක දාන්න.'}</span>`; },
+  {enableHighAccuracy:true,timeout:60000,maximumAge:0});
+};
+function parseLatLng(s){ s=String(s||'').trim(); let m=s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||s.match(/[?&](?:q|query|ll)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i)||s.match(/(-?\d{1,2}\.\d{3,})\s*[, ]\s*(-?\d{1,3}\.\d{3,})/);
+ if(!m) return null; const lat=Number(m[1]), lng=Number(m[2]); if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180) return null; return {lat,lng,acc:10}; }
+function saveShopManual(){ const loc=parseLatLng(v('shopManual')); if(!loc) return toast('අංක දෙක හරියට දාන්න. උදා: 5.94512, 80.54321','err'); saveShopLoc(loc); }
+function saveShopLoc(loc){ if(!loc) return; stopShopWatch();
+ confirmDlg('Shop location එක Save කරන්නද?',`<a class="link" href="${mapLink(loc.lat,loc.lng)}" target="_blank" rel="noopener">${loc.lat.toFixed(6)}, ${loc.lng.toFixed(6)}</a>${loc.acc>10?' (±'+loc.acc+' m)':''}<br><br>Map link එක open කරලා ඒක ඔයාගේ shop එකද කියලා බලන්න.`,'Save',async()=>{ if(await run('adm.setShopLocation',{location:loc},'Shop location saved ✅')) reload(); }); }
+
+/* ---------------- old saved copy of the app → get the new one ---------------- */
+(function(){ try{ if('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{}); }catch(e){} })();
+async function freshConfigCheck(){
+ if(fbOn()) return; let k='rgh_cfgfix'; try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,'1'); }catch(e){ return; }
+ try{ const t=await fetch('config.js?n='+Date.now(),{cache:'no-store'}).then(r=>r.text()); if(/vapidKey:\s*'[A-Za-z0-9_-]{20,}'/.test(t)){ const regs=navigator.serviceWorker?await navigator.serviceWorker.getRegistrations():[]; for(const r of regs) try{ await r.update(); }catch(e){} if(window.caches) for(const c of await caches.keys()) await caches.delete(c); location.reload(); } }catch(e){}
+}
+setTimeout(freshConfigCheck,1500);
+
+/* ---------------- faster opening: keep the last screens on this phone ---------------- */
+const pcKey = () => S.user ? 'rgh_pc_' + S.user.id : '';
+let pcRestored = '', pcSaveT = null;
+function restorePC(){ const k=pcKey(); if(!k||pcRestored===k) return; pcRestored=k; try{ const o=JSON.parse(store.get(k)||'{}'); Object.keys(o).forEach(x=>{ if(!(x in PC)) PC[x]=o[x]; }); }catch(e){} }
+function savePC(){ clearTimeout(pcSaveT); pcSaveT=setTimeout(()=>{ const k=pcKey(); if(!k) return; try{ const keep={}; Object.keys(PC).filter(x=>!/^(chat|password)\|/.test(x)).slice(-25).forEach(x=>keep[x]=PC[x]); store.set(k,JSON.stringify(keep)); }catch(e){ try{ store.del(k); }catch(_){} } },400); }
+const _loadPage2 = loadPage;
+loadPage = async function(bg){
+ restorePC();
+ if(!bg && S.d===null && !NO_CACHE[S.page]){ const c=PC[pageKey()]; if(c){ try{ S.d=JSON.parse(c); render(); bg=true; }catch(e){ S.d=null; } } }
+ await _loadPage2(bg); savePC();
+};
+const _clearSession = clearSession;
+clearSession = function(){ const k=pcKey(); if(k) store.del(k); pcRestored=''; _clearSession(); };
+const _run = run;
+run = async function(a,d,m){ const r=await _run(a,d,m); savePC(); return r; };
