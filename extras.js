@@ -260,7 +260,7 @@ AV.employees = function(){ const d=S.d, req=d.devReq||[];
  return _avEmp()+`<div class="grid g2 mt" style="align-items:start"><div class="card"><div class="card-h"><h3>📱 Phone requests</h3></div>
  ${req.length?req.map(q=>`<div class="list-item">${avatar(q.name)}<div class="grow"><b>${esc(q.name)}</b><small>${esc(q.device)} · ${esc(String(q.at).slice(0,16))}</small></div><button class="btn btn-green btn-sm" onclick="decideDev('${esc(q.key)}','APPROVED')">Allow</button><button class="btn btn-ghost btn-sm" onclick="decideDev('${esc(q.key)}','REJECTED')">Reject</button></div>`).join(''):'<div class="empty">No requests.</div>'}
  <div class="hint">${ic('info',15)}<span>Allow කළාම ඒ කෙනාට අලුත් phone එකෙන් විතරයි login වෙන්න පුළුවන් (පරණ phone එකෙන් බෑ). Admin ට phone කීපයක් පාවිච්චි කරන්න පුළුවන්.</span></div></div>
- <div class="card"><div class="card-h"><h3>Staff phones</h3></div>${d.rows.filter(e=>e.status==='ACTIVE').map(e=>`<div class="list-item">${avatar(e.name)}<div class="grow"><b>${esc(e.name)}</b><small>${e.device?esc(e.device):'තාම phone එකක් සම්බන්ධ නෑ'}</small></div>${e.device?`<a class="link" style="font-size:12.5px" onclick="resetDev('${esc(e.id)}','${esc(e.name)}')">Reset</a>`:''}</div>`).join('')}</div></div>`; };
+ <div class="card"><div class="card-h"><h3>Staff phones</h3></div>${d.rows.filter(e=>e.status==='ACTIVE').map(e=>`<div class="list-item">${avatar(e.name)}<div class="grow"><b>${esc(e.name)}</b><small>${e.device?esc(e.device):'තාම phone එකක් සම්බන්ධ නෑ'}</small><small class="${e.push?'pos':'neg'}">${e.push?'🔔 Notification on':'🔕 Notification off — එයාගේ phone එකේ on කරන්න ඕන'}</small></div>${e.device?`<a class="link" style="font-size:12.5px" onclick="resetDev('${esc(e.id)}','${esc(e.name)}')">Reset</a>`:''}</div>`).join('')}</div></div>`; };
 async function decideDev(key,status){ if(await run('adm.decideDevice',{key,status},status==='APPROVED'?'New phone allowed':'Request rejected')) reload(); }
 function resetDev(id,name){ confirmDlg('Phone එක reset කරන්නද?',`<b>${esc(name)}</b> ඊළඟට login වෙන phone එක සම්බන්ධ වෙනවා.`,'Reset',async()=>{ if(await run('adm.resetDevice',{id},'Phone reset')) reload(); }); }
 
@@ -575,3 +575,31 @@ function locHelp(){
  <div class="acts"><button class="btn btn-primary" onclick="closeModal()">හරි</button></div>`); }
 const _withLoc0 = withLoc;
 withLoc = async function(fn){ let loc; try{ loc=await getLoc(); }catch(e){ if(e && e.blocked) return locHelp(); return toast(e.message,'err'); } return fn(loc); };
+
+/* ---------------- make sure every phone has notifications on (needed when the app is closed / screen off) ---------------- */
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+function notifNudge(force){
+ if(!S.user || !S.token || S.user.mustChange) return;
+ const k='rgh_nn_'+S.user.id, today=localToday();
+ if(!force && store.get(k)===today) return;                       // at most once a day
+ const m=document.getElementById('modal'); if(!force && m && m.innerHTML){ setTimeout(()=>notifNudge(false),8000); return; }
+ const ios=isIOS(); let html='';
+ if(ios && !isStandalone()){
+  html=`<h3>🔔 Notification ලැබෙන්න app එක install කරන්න</h3><p class="muted">iPhone එකේ app එක වහලා තියෙද්දී notification එන්නේ Home Screen එකට දාපු app එකට විතරයි.</p>
+  <ol class="loc-steps"><li>Safari එකේ පල්ලෙහා තියෙන <b>Share</b> බොත්තම (⬆️ කොටුව) ඔබන්න.</li><li><b>Add to Home Screen</b> → <b>Add</b> ඔබන්න.</li><li>Home Screen එකේ <b>RGH</b> icon එකෙන් app එක ඇරලා login වෙන්න.</li><li>එතකොට එන <b>Notification on කරන්න</b> බොත්තම ඔබලා <b>Allow</b> කරන්න.</li></ol>
+  <div class="hint">${ic('info',15)}<span>iPhone එක iOS 16.4 හෝ ඊට අලුත් version එකක් වෙන්න ඕන.</span></div>`;
+ } else if(!('Notification' in window)){ return; }
+ else if(Notification.permission==='default'){
+  html=`<div class="center"><div style="font-size:54px;line-height:1">🔔</div><h3 class="mt">Notification on කරන්න</h3><p class="muted">App එක වහලා තිබුණත්, phone එකේ screen එක off වෙලා තිබුණත් chat, tasks, නිවාඩු, reminders ඔක්කොම phone එකට එනවා.</p></div>
+  <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">පස්සේ</button><button class="btn btn-primary" onclick="closeModal();enablePush()">${ic('bell',18)} On කරන්න</button></div>`;
+  store.set(k,today); modal(html); return;
+ } else if(Notification.permission==='denied'){
+  html=`<h3>🔕 Notification block වෙලා</h3><p class="muted">මේ phone එකට notification එන්නේ නෑ. මෙහෙම on කරන්න:</p><ol class="loc-steps">${ios
+   ? `<li><b>Settings</b> → <b>Notifications</b> → <b>RGH</b> ඔබන්න.</li><li><b>Allow Notifications</b> <b>ON</b> කරන්න. <b>Lock Screen</b>, <b>Banners</b>, <b>Sounds</b> තුනම on කරන්න.</li><li>App එක වහලා ආයේ open කරන්න.</li>`
+   : `<li><b>Chrome</b> ⋮ → <b>Settings</b> → <b>Site settings</b> → <b>Notifications</b> → <b>rgh1214.github.io</b> → <b>Allow</b>.</li><li>Phone එකේ <b>Settings</b> → <b>Apps</b> → <b>Chrome</b> (නැත්නම් <b>RGH</b>) → <b>Notifications</b> → <b>Allow</b>. <b>Pop on screen</b> එකත් on කරන්න.</li><li>App එක වහලා ආයේ open කරන්න.</li>`}</ol>`;
+ } else return;                                                     // already on
+ store.set(k,today);
+ modal(html+`<div class="acts"><button class="btn btn-primary" onclick="closeModal()">හරි</button></div>`);
+}
+const _startSyncN = startSync;
+startSync = function(){ _startSyncN(); setTimeout(()=>notifNudge(false),6000); };
