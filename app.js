@@ -70,12 +70,13 @@ const ic = (n,s=20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 
 const AV_COLORS = ['#1a37b8','#0d9488','#db2777','#d97706','#7c3aed','#2563eb','#16a34a','#dc2626'];
 const avatar = (name,size) => { const ph=window.PHOTOS&&PHOTOS[String(name)]; if(ph) return `<img class="av avp" src="${ph}" alt="" style="${size?`width:${size}px;height:${size}px;`:''}">`; let h=0; for(const c of String(name)) h=(h*31+c.charCodeAt(0))%997; const st=size?`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px;`:''; return `<span class="av" style="${st}background:${AV_COLORS[h%AV_COLORS.length]}">${esc(String(name)[0]||'?')}</span>`; };
 
-const ST = {FULL:['Full Day','c-green'],HALF:['Late / Early','c-amber'],WORKING:['Checked In','c-blue'],INCOMPLETE:['Incomplete','c-red'],ABSENT:['Absent (Deduct)','c-red'],NONE:['Not Marked','c-slate'],
+const ST = {GRACE:['සහන කාලය','c-amber'],FULL:['Full Day','c-green'],HALF:['Late / Early','c-amber'],WORKING:['Checked In','c-blue'],INCOMPLETE:['Incomplete','c-red'],ABSENT:['Absent (Deduct)','c-red'],NONE:['Not Marked','c-slate'],
  PENDING:['Pending','c-amber'],APPROVED:['Approved','c-green'],REJECTED:['Rejected','c-red'],CONFIRMED:['Confirmed','c-teal'],AWAIT:['Awaiting Admin','c-amber'],
  OUTSTANDING:['Outstanding','c-amber'],DEDUCTED:['Deducted','c-green'],CANCELLED:['Cancelled','c-slate'],FINALIZED:['Finalized','c-green'],DRAFT:['Draft','c-violet'],REOPENED:['Reopened','c-violet'],
  ACTIVE:['Active','c-green'],INACTIVE:['Inactive','c-slate']};
 const chip = k => { const [t,c]=ST[k]||[k,'c-slate']; return `<span class="chip ${c}">${esc(t)}</span>`; };
 const statusOf = r => r ? r.status : 'NONE';
+const stChip = r => chip(r && r.grace && r.status==='FULL' ? 'GRACE' : r ? r.status : 'NONE');
 const confChip = r => (!r || (!r.in && r.type!=='ABSENT')) ? '' : chip(r.confirm==='CONFIRMED'?'CONFIRMED':'AWAIT');
 const statCard = (icon,cls,val,label) => `<div class="card stat"><div class="bub ${cls}">${ic(icon,22)}</div><div style="min-width:0"><div class="v" style="${String(val).length>9?'font-size:16px':''}">${val}</div><div class="l">${label}</div></div></div>`;
 
@@ -284,10 +285,10 @@ function checkCard(rec, rules){
  else if(rec.type==='ABSENT') btn=`<div class="note err">${ic('alert',18)}<span>The admin marked this day as absent.</span></div>`;
  else if(!rec.out) btn=`<button class="big-btn out" onclick="doCheckOut('${rules.outCut}')">${ic('logout',24)} Check Out</button>`;
  else btn=`<div class="note ${rec.fee?'warn':'ok'}">${ic(rec.fee?'alert':'check',18)}<span>Attendance for today is complete. <b>${esc(recFeeTxt(rec))}</b></span></div>`;
- return `<div class="card"><div class="card-h"><h3>Today's Attendance</h3><div class="row">${chip(st)} ${confChip(rec)}</div></div>
+ return `<div class="card"><div class="card-h"><h3>Today's Attendance</h3><div class="row">${stChip(rec)} ${confChip(rec)}</div></div>
  <div class="times"><div><small>CHECK-IN</small><b>${fmt12(rec&&rec.in)}</b></div><div><small>CHECK-OUT</small><b>${fmt12(rec&&rec.out)}</b></div></div>
  ${btn}
- <div class="hint">${ic('info',15)}<span>Check in by <b>${fmt12(rules.inCut)}</b> and check out at <b>${fmt12(rules.outCut)}</b> or later, <b>at the shop</b>. Every minute late or early is deducted: <b>${lkr(rules.lateRate!=null?rules.lateRate:200)} per hour</b>. Time and location are checked by the server.</span></div></div>`;
+ <div class="hint">${ic('info',15)}<span>වැඩට එන වෙලාව <b>${fmt12(rules.start||'08:45')}</b> (${fmt12(rules.inCut)} දක්වා සහන කාලය — පඩි කැපෙන්නේ නෑ, perfect bonus නෑ). Check out at <b>${fmt12(rules.outCut)}</b> or later, <b>at the shop</b>. Every minute late or early is deducted: <b>${lkr(rules.lateRate!=null?rules.lateRate:200)} per hour</b>. Time and location are checked by the server.</span></div></div>`;
 }
 /* late / early money: LKR per hour, counted by the minute, max per day */
 function lateRules(){ const r=(S.d&&S.d.rules)||{}; return {rate:Number(r.lateRate!=null?r.lateRate:200), cap:Number(r.lateCap!=null?r.lateCap:1200), inCut:r.inCut||'09:05', outCut:r.outCut||'17:00'}; }
@@ -316,7 +317,7 @@ function leaveCard(b, rules){
 function attTable(rows, showEmp){
  if(!rows.length) return `<div class="empty">No attendance records.</div>`;
  return `<div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Date</th>${showEmp?'<th>Employee</th>':''}<th>Check-In</th><th>Check-Out</th><th>Status</th><th>Admin</th></tr></thead><tbody>
- ${rows.map(r=>`<tr><td data-l="Date"><b>${niceDate(r.date)}</b></td>${showEmp?`<td data-l="Employee">${esc(r.name)}</td>`:''}<td data-l="Check-In">${fmt12(r.in)}</td><td data-l="Check-Out">${fmt12(r.out)}</td><td data-l="Status">${chip(r.status)}${r.fee?` <small class="neg" style="white-space:nowrap">− ${lkr(r.fee)}</small>`:''}</td><td data-l="Admin">${confChip(r)||'—'}</td></tr>`).join('')}
+ ${rows.map(r=>`<tr><td data-l="Date"><b>${niceDate(r.date)}</b></td>${showEmp?`<td data-l="Employee">${esc(r.name)}</td>`:''}<td data-l="Check-In">${fmt12(r.in)}</td><td data-l="Check-Out">${fmt12(r.out)}</td><td data-l="Status">${stChip(r)}${r.fee?` <small class="neg" style="white-space:nowrap">− ${lkr(r.fee)}</small>`:''}</td><td data-l="Admin">${confChip(r)||'—'}</td></tr>`).join('')}
  </tbody></table></div>`;
 }
 function breakdown(p){
@@ -369,7 +370,7 @@ const EV = {
   <div class="u10-clock" id="clk">${clockNow()}</div>
   <div class="u10-pill">${esc(pill)} ${confChip(rec)}</div>
   <div class="u10-ring ${ring}">${main}</div>
-  <div class="u10-rule">${rec&&rec.in?esc(recFeeTxt(rec))+'<br>':''}In by ${fmt12(R.inCut)} · out ${fmt12(R.outCut)} or later · late/early ${lkr(R.lateRate!=null?R.lateRate:200)} per hour<br>📍 Location is checked — be at the shop</div>
+  <div class="u10-rule">${rec&&rec.in?esc(recFeeTxt(rec))+'<br>':''}වැඩට එන්න ${fmt12(R.start||'08:45')} · සහන කාලය ${fmt12(R.inCut)} දක්වා · out ${fmt12(R.outCut)} or later · late/early ${lkr(R.lateRate!=null?R.lateRate:200)} per hour<br>📍 Location is checked — be at the shop</div>
   <div class="u10-stats">
    <a class="u10-stat" onclick="go('leave')"><b style="color:var(--brand)">${b.remaining}</b><span>Leave left of ${b.allowance}</span></a>
    <a class="u10-stat" onclick="go('history')"><b class="${b.extra?'neg':'pos'}">${b.extra?'− '+(b.extra*R.full).toLocaleString('en-US'):'+'+(b.remaining*R.full).toLocaleString('en-US')}</b><span>${b.extra?'Extra leave':'Leave bonus'}</span></a>
@@ -377,7 +378,7 @@ const EV = {
   </div>
   <div class="grid g2" style="width:100%">
    <div class="card"><div class="card-h"><h3>Recent Attendance</h3><a class="link" style="font-size:13px" onclick="go('attendance')">See all →</a></div>
-    ${d.recent.map(r=>`<div class="list-item"><div class="grow"><b>${niceDate(r.date)}</b><small>${fmt12(r.in)} – ${fmt12(r.out)}${r.autoOut?' (auto)':''}</small></div>${chip(r.status)}</div>`).join('')||'<div class="empty">No records yet.</div>'}</div>
+    ${d.recent.map(r=>`<div class="list-item"><div class="grow"><b>${niceDate(r.date)}</b><small>${fmt12(r.in)} – ${fmt12(r.out)}${r.autoOut?' (auto)':''}</small></div>${stChip(r)}</div>`).join('')||'<div class="empty">No records yet.</div>'}</div>
    <div class="card"><div class="card-h"><h3>Salary History</h3>${d.latest?chip('FINALIZED'):''}</div>
     ${d.history.length?d.history.map(h=>`<div class="kv" style="cursor:pointer" onclick="S.myYM='${h.ym}';go('salary')"><span>${ymLabel(h.ym)}</span><b>${lkr(h.payable)}</b></div>`).join(''):'<div class="empty">No finalized salary yet.</div>'}</div>
   </div></div>`; },
