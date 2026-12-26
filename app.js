@@ -406,7 +406,7 @@ const EV = {
   return `<div class="grid g2" style="align-items:start"><div class="card"><div class="row" style="margin-bottom:16px">${avatar(e.name,60)}<div><h2>${esc(e.name)}</h2><span class="muted">Employee · ${esc(e.id)}</span></div></div>
   <div class="kv"><span>Username</span><b>${esc(e.username)}</b></div><div class="kv"><span>Basic salary</span><b>${lkr(e.salary)}</b></div>${e.joinDate?`<div class="kv"><span>Joined</span><b>${niceDate(e.joinDate)}</b></div>${e.probationEnd&&e.probationEnd>=localToday().slice(0,7)?`<div class="kv"><span>From ${ymLabel(nextYMc(e.probationEnd))}</span><b>${lkr(e.regularSalary)}</b></div>`:''}`:''}<div class="kv"><span>Monthly paid leave</span><b>${e.monthlyLeave} days</b></div><div class="kv"><span>Status</span><b>${esc(e.status)}</b></div>
   <div class="note mt">${ic('info',18)}<span>To change your details, please contact the administrator.</span></div></div>
-  <div class="card"><h3 style="margin-bottom:12px">Notifications</h3>${('Notification' in window && Notification.permission==='granted')?`<div class="note ok">${ic('check',18)}<span>Notifications are on for this phone.</span></div>`:`<div class="note">${ic('bell',18)}<span>Get chat messages, reminders and approvals as notifications.</span></div><button class="btn btn-primary mt" onclick="enablePush()">${ic('bell',18)} Turn on notifications</button>`}</div></div>`; },
+  <div class="card"><h3 style="margin-bottom:12px">Notifications</h3>${notifCardBody()}</div></div>`; },
  password(){ return passwordView(); }
 };
 function passwordView(){ const must=S.user.mustChange;
