@@ -2,7 +2,7 @@
    Caches only the app screens (HTML/CSS/JS/icons) so the app opens fast.
    Data (attendance, leave, salary, chat) is NEVER cached: it always needs internet.
    Also shows phone notifications (Firebase Cloud Messaging) when the app is closed. */
-const CACHE = 'rgh-app-v17';
+const CACHE = 'rgh-app-v18';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './extras.js', './config.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-64.png'];
 try { importScripts('./config.js'); } catch (e) {}
