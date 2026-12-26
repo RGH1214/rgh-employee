@@ -707,3 +707,19 @@ saveEmp = async function(id){ if(id && document.getElementById('ePay')){
  return _saveEmpW(id); };
 
 setInterval(()=>{ if(S.user && !document.hidden) pumpNotif(); }, 5000);
+
+/* ---------------- flexible pay: 11:30 PM "still working?" pop-up ---------------- */
+async function flexYes(){ const r=await run('emp.flexAnswer',{}); if(nqShowing && nqShowing.page==='flexask') ackNotif(false); else closeModal(); if(r){ toast('හරි, දිගටම වැඩ කරන්න 👍','ok'); if(S.page==='dashboard') reload(); } }
+function flexOut(){ if(nqShowing && nqShowing.page==='flexask') ackNotif(false); else closeModal(); setTimeout(()=>doCheckOut(),200); }
+function flexPopHTML(title,body){ return `<div id="nqPop" class="nq"><div class="nq-ic">⏰</div><h3>${esc(title||'⏰ තාම වැඩද?')}</h3><p>${esc(body||'')}</p></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="flexOut()">Check out කරන්න</button><button class="btn btn-primary" onclick="flexYes()">✅ ඔව්, තාම වැඩ</button></div>`; }
+const _pumpF = pumpNotif;
+pumpNotif = function(){ if(nqShowing && !document.getElementById('nqPop')){ NQ.unshift(nqShowing); nqShowing=null; }
+ const n=NQ[0]; if(!nqShowing && n && n.page==='flexask' && !document.hidden && S.user && S.user.role==='EMPLOYEE'){
+  const m=document.getElementById('modal'); if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
+  NQ.shift(); nqShowing=n; chime(true); modal(flexPopHTML(n.title,n.body)); const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; return; }
+ return _pumpF(); };
+// also on the dashboard, in case the pop-up was missed
+const _evDashF = EV.dashboard;
+EV.dashboard = function(){ const d=S.d, h=_evDashF(), rec=d&&d.rec; if(!(d&&d.flex&&rec&&rec.otAsk&&!rec.out)) return h;
+ return injectTop(h, `<div class="note warn mt" style="align-items:center">⏰<span class="grow"><b>තාම වැඩද?</b> විනාඩි 10ක් ඇතුළත උත්තර නොදුන්නොත් ${fmt12(rec.otAsk)} ට ඉබේම check out වෙනවා.</span><button class="btn btn-primary btn-sm" onclick="flexYes()">ඔව්, තාම වැඩ</button></div>`); };
