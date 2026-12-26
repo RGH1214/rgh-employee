@@ -359,3 +359,27 @@ const _clearSession = clearSession;
 clearSession = function(){ const k=pcKey(); if(k) store.del(k); pcRestored=''; _clearSession(); };
 const _run = run;
 run = async function(a,d,m){ const r=await _run(a,d,m); savePC(); return r; };
+
+/* ---------------- easier password change (show / hide, live checks, Sinhala help) ---------------- */
+const pwField = (id,label,ac) => `<div class="field"><label for="${id}">${label}</label><div class="inp-ic pw-wrap">${ic('lock',18)}<input type="password" id="${id}" class="input" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="pwLive()"><button type="button" class="eye" aria-label="Show password" onclick="pwEye('${id}',this)">${ic('eye',18)}</button></div></div>`;
+function pwEye(id,b){ const i=document.getElementById(id); if(!i) return; i.type=i.type==='password'?'text':'password'; b.classList.toggle('on',i.type==='text'); }
+function pwShowAll(on){ ['pw0','pw1','pw2'].forEach(id=>{ const i=document.getElementById(id); if(i) i.type=on?'text':'password'; }); document.querySelectorAll('.pw-wrap .eye').forEach(b=>b.classList.toggle('on',on)); }
+function pwChecks(){ const n1=(v('pw1')||'').trim(), n2=(v('pw2')||'').trim(), un=String((S.user&&S.user.username)||(S.user&&S.user.name)||'').toUpperCase();
+ return [[n1.length>=8,'අකුරු/ඉලක්කම් 8ක් හෝ වැඩියි','අලුත් password එකට අකුරු/ඉලක්කම් 8ක් හෝ වැඩියෙන් ඕනෙ.'],[/[A-Za-z]/.test(n1),'අකුරක් තියෙනවා (a-z)','අලුත් password එකට අකුරක් (a-z) ඕනෙ.'],[/\d/.test(n1),'ඉලක්කමක් තියෙනවා (0-9)','අලුත් password එකට ඉලක්කමක් (0-9) ඕනෙ.'],[!!n1&&!(un&&n1.toUpperCase().indexOf(un)>=0),'ඔබේ නම password එකේ නෑ','Password එකේ ඔබේ නම තියෙන්න බෑ. වෙන වචනයක් දාන්න.'],[!!n1&&n1===n2,'Password දෙකම එක වගේ','අලුත් password දෙක එක වගේ නෑ. ආයෙ type කරන්න.']]; }
+const pwRulesHTML = () => pwChecks().map(c=>`<div class="${c[0]?'ok':''}">${c[0]?'✅':'⬜'} ${c[1]}</div>`).join('');
+function pwLive(){ const box=document.getElementById('pwRules'); if(box) box.innerHTML=pwRulesHTML(); }
+passwordView = function(){ const must=S.user.mustChange;
+ return `<div class="card" style="max-width:460px">${must?`<div class="note warn" style="margin-bottom:14px">${ic('key',18)}<span><b>ආයුබෝවන්!</b> App එක පාවිච්චි කරන්න කලින් ඔබේම password එකක් හදාගන්න.</span></div>`:''}<h3 style="margin-bottom:14px">Password එක වෙනස් කරන්න</h3>
+ ${pwField('pw0',must?'Admin දුන්න තාවකාලික password එක':'දැන් තියෙන password එක','current-password')}
+ ${pwField('pw1','අලුත් password එක','new-password')}
+ ${pwField('pw2','අලුත් password එක ආයෙත් type කරන්න','new-password')}
+ <label class="row" style="gap:8px;margin:-4px 0 12px;font-size:14px;cursor:pointer"><input type="checkbox" onchange="pwShowAll(this.checked)" style="width:20px;height:20px"> Password පෙන්නන්න (type කරන දේ බලන්න)</label>
+ <div class="pw-rules" id="pwRules">${pwRulesHTML()}</div>
+ <button class="btn btn-primary btn-block mt" onclick="changePw()">${ic('key',18)} Password එක Save කරන්න</button>
+ ${must?`<button class="btn btn-ghost btn-block mt" onclick="logout()">${ic('logout',18)} Logout</button>`:''}</div>`; };
+const PW_ERR = {'Current password is wrong.':'තාවකාලික / දැන් තියෙන password එක වැරදියි. "Password පෙන්නන්න" tick කරලා අකුරු හරියට බලන්න (capital / simple).','New password must be different.':'අලුත් password එක පරණ එකට වෙනස් වෙන්න ඕනෙ.','Password must not contain your username.':'Password එකේ ඔබේ නම තියෙන්න බෑ.','Password must contain letters and numbers.':'Password එකේ අකුරු සහ ඉලක්කම් දෙකම තියෙන්න ඕනෙ.','Password must be 8–100 characters.':'Password එකට අකුරු/ඉලක්කම් 8ක් හෝ වැඩියෙන් ඕනෙ.','Too many wrong attempts. Please wait 15 minutes.':'වැරදි පාර ගොඩක් ගැහුවා. විනාඩි 15ක් ඉඳලා ආයෙ try කරන්න, නැත්නම් admin ට password එක reset කරන්න කියන්න.'};
+changePw = async function(){ const cur=(v('pw0')||'').trim(), n1=(v('pw1')||'').trim(), n2=(v('pw2')||'').trim();
+ if(!cur) return toast(S.user.mustChange?'Admin දුන්න තාවකාලික password එක type කරන්න.':'දැන් තියෙන password එක type කරන්න.','err');
+ const bad=pwChecks().find(c=>!c[0]); if(bad){ pwLive(); return toast(bad[2],'err'); }
+ try{ await api('changePassword',{current:cur,newPassword:n1}); }catch(e){ if(e.code!=='AUTH') toast(PW_ERR[e.message]||e.message,'err'); return; }
+ PC={}; toast('Password එක save වුණා ✅','ok'); S.user.mustChange=false; saveSession(S.token,S.user); go('dashboard'); };
