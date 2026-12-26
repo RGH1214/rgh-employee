@@ -347,3 +347,8 @@ img.av.avp{object-fit:cover;background:#e2e8f0;padding:0}
 @media(max-width:560px){.ps-cols{grid-template-columns:1fr}.tgt-h b{font-size:28px}}
 .gps-live{display:flex;gap:10px;align-items:center;background:#f1f5f9;border-radius:12px;padding:12px;margin-top:10px;font-size:14px}
 .spin.sm{width:22px;height:22px;border-width:3px;flex:none}
+.pw-wrap{position:relative}.pw-wrap .input{padding-right:48px}
+.pw-wrap .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:8px;color:#64748b;cursor:pointer}
+.pw-wrap .eye.on{color:var(--brand)}
+.pw-rules{display:grid;gap:4px;font-size:13.5px;color:#64748b;background:#f8fafc;border-radius:12px;padding:10px 12px}
+.pw-rules .ok{color:#15803d;font-weight:600}
