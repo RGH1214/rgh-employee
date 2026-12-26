@@ -51,7 +51,7 @@ EV.profile = function(){ const e=S.d, ph=PHOTOS[e.name];
   <h3 style="margin:16px 0 8px">My details</h3>
   ${kv('Username',e.username)}${e.joinDate?kv('Joined',niceDate(e.joinDate)):''}${kv('NIC',e.nic)}${kv('Birthday',e.birthday?niceDate(e.birthday):'')}${kv('Address',e.address)}${kv('Emergency contact',[e.emName,e.emPhone?'0'+e.emPhone.slice(2):''].filter(Boolean).join(' · '))}
   <div class="note mt">${ic('info',18)}<span>මේ විස්තර වෙනස් කරන්න admin ට කියන්න.</span></div></div>
-  <div class="card"><h3 style="margin-bottom:12px">Notifications</h3>${('Notification' in window && Notification.permission==='granted')?`<div class="note ok">${ic('check',18)}<span>Notifications are on for this phone.</span></div>`:`<div class="note">${ic('bell',18)}<span>Get chat messages, reminders and approvals as notifications.</span></div><button class="btn btn-primary mt" onclick="enablePush()">${ic('bell',18)} Turn on notifications</button>`}
+  <div class="card"><h3 style="margin-bottom:12px">Notifications</h3>${notifCardBody()}
   <button class="btn btn-ghost btn-block mt" onclick="go('password')">${ic('key',18)} Change password</button></div></div>`; };
 async function saveMyPhone(){ const r=await run('profile.phone',{phone:v('myPhone')},'WhatsApp number saved'); if(r) reload(); }
 
@@ -471,7 +471,7 @@ enablePush = async function(silent){
  if('Notification' in window && Notification.permission==='granted'){ S.fcmBound=true; const last=JSON.parse(store.get(pushKey())||'{}'); store.set(pushKey(), JSON.stringify({on:1,t:Date.now(),tok:last.tok})); }
 };
 let fcmBusy=false;
-async function quietFcmListen(){ if(fcmBusy||!S.user) return; fcmBusy=true;
+async function quietFcmListen(){ if(fcmBusy||!S.user||pushPref()==='off') return; fcmBusy=true;
  try{ await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','notifications');
   await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js','notifications');
   if(!firebase.apps.length) firebase.initializeApp({apiKey:FB.apiKey,authDomain:FB.authDomain,projectId:FB.projectId,messagingSenderId:FB.messagingSenderId,appId:FB.appId});
@@ -479,7 +479,7 @@ async function quietFcmListen(){ if(fcmBusy||!S.user) return; fcmBusy=true;
   let last={}; try{ last=JSON.parse(store.get(pushKey())||'{}'); }catch(e){}
   const t=await m.getToken({vapidKey:FB.vapidKey,serviceWorkerRegistration:reg});
   // tell the server only when the phone's key changed, or once every 12 hours (keeps it active, saves time)
-  if(t && (t!==last.tok || Date.now()-(last.t||0) > 12*3600000)){ await api('push.register',{token:t},true); last.t=Date.now(); }
+  if(t && (t!==last.tok || Date.now()-(last.t||0) > 3600000)){ await api('push.register',{token:t},true); last.t=Date.now(); }
   store.set(pushKey(), JSON.stringify({on:1,t:last.t||Date.now(),tok:t||last.tok}));
   if(!S.fcmBound){ S.fcmBound=true; m.onMessage(p=>{ const n=p.notification||p.data||{}; showFresh({title:n.title||'RGH',body:n.body||'',page:(p.data||{}).page||'',at:Date.now()}); syncTick(); }); }
  }catch(e){} finally{ fcmBusy=false; }
@@ -579,7 +579,7 @@ withLoc = async function(fn){ let loc; try{ loc=await getLoc(); }catch(e){ if(e 
 /* ---------------- make sure every phone has notifications on (needed when the app is closed / screen off) ---------------- */
 const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 function notifNudge(force){
- if(!S.user || !S.token || S.user.mustChange) return;
+ if(!S.user || !S.token || S.user.mustChange || pushPref()==='off') return;
  const k='rgh_nn_'+S.user.id, today=localToday();
  if(!force && store.get(k)===today) return;                       // at most once a day
  const m=document.getElementById('modal'); if(!force && m && m.innerHTML){ setTimeout(()=>notifNudge(false),8000); return; }
@@ -603,3 +603,31 @@ function notifNudge(force){
 }
 const _startSyncN = startSync;
 startSync = function(){ _startSyncN(); setTimeout(()=>notifNudge(false),6000); };
+
+
+/* ---------------- notifications stay ON until the person turns them OFF themselves ---------------- */
+const pushPrefKey = () => 'rgh_pushpref_'+(S.user?S.user.id:'');
+function pushPref(){ return store.get(pushPrefKey())||''; }
+const _enablePushP = enablePush;
+enablePush = async function(silent){ if(!silent) store.set(pushPrefKey(),'on'); else if(pushPref()==='off') return; await _enablePushP(silent); if(!silent) render(); };
+function notifCardBody(){
+ const can=('Notification' in window), perm=can?Notification.permission:'none', off=pushPref()==='off';
+ if(perm==='granted' && !off) return `<div class="note ok">${ic('check',18)}<span><b>Notification ON</b> — app එක වහලා තිබුණත් මේ phone එකට එනවා. ඔබ off කරනකම් on එකේම තියෙනවා.</span></div><button class="btn btn-ghost btn-block mt" onclick="pushOffAsk()">🔕 Notification off කරන්න</button>`;
+ if(perm==='granted' && off) return `<div class="note warn">${ic('bell',18)}<span><b>Notification OFF</b> — ඔබ off කරලා තියෙන්නේ. App එක වහලා තියෙද්දී මුකුත් එන්නේ නෑ.</span></div><button class="btn btn-primary btn-block mt" onclick="enablePush()">${ic('bell',18)} Notification on කරන්න</button>`;
+ if(perm==='denied') return `<div class="note err">${ic('alert',18)}<span>මේ phone එකේ notification block කරලා. <a class="link" onclick="notifNudge(true)">On කරන හැටි බලන්න</a></span></div>`;
+ if(!can && isIOS()) return `<div class="note">${ic('bell',18)}<span>iPhone එකේ notification ලැබෙන්න app එක Home Screen එකට දාන්න ඕන. <a class="link" onclick="notifNudge(true)">කරන හැටි බලන්න</a></span></div>`;
+ if(!can) return `<div class="note">${ic('info',18)}<span>මේ browser එකට notification පෙන්නන්න බෑ.</span></div>`;
+ return `<div class="note">${ic('bell',18)}<span>Chat, tasks, නිවාඩු, reminders app එක වහලා තිබුණත් phone එකට එන්න on කරන්න.</span></div><button class="btn btn-primary btn-block mt" onclick="enablePush()">${ic('bell',18)} Notification on කරන්න</button>`; }
+function pushOffAsk(){ confirmDlg('Notification off කරන්නද?','Off කළාම app එක වහලා තියෙද්දී chat, tasks, reminders මේ phone එකට එන්නේ නෑ. ඕනම වෙලාවක ආයේ on කරන්න පුළුවන්.','Off කරන්න',async()=>{
+ store.set(pushPrefKey(),'off'); let tok=''; try{ tok=(JSON.parse(store.get(pushKey())||'{}')).tok||''; }catch(e){}
+ try{ await api('push.off',{token:tok}); }catch(e){}
+ store.del(pushKey()); toast('Notification off කළා','ok'); render(); },true); }
+// Google gave this phone a new notification key: get it and tell the server, so notifications never stop by themselves
+let fcmResetAt=0;
+async function fcmReset(){ if(Date.now()-fcmResetAt<600000 || pushPref()==='off' || !('Notification' in window) || Notification.permission!=='granted' || !fbOn()) return; fcmResetAt=Date.now();
+ try{ if(window.firebase && firebase.apps.length){ try{ await firebase.messaging().deleteToken(); }catch(e){} }
+  store.del(pushKey()); await quietFcmListen(); }catch(e){} }
+const _apiP = api;
+api = async function(a,d,q,t){ const r=await _apiP(a,d,q,t); if(a==='sync' && r && r.pushReset) setTimeout(fcmReset,500); return r; };
+// on every open and when the app comes back to the screen: make sure this phone is still connected
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.user && S.token && !S.user.mustChange && pushPref()!=='off') setTimeout(()=>enablePush(true),1500); });
