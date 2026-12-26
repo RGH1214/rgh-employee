@@ -391,7 +391,7 @@ function acked(){ try{ return JSON.parse(store.get(ackKey())||'[]'); }catch(e){ 
 function setAcked(list){ store.set(ackKey(), JSON.stringify(list.slice(-200))); }
 const nKey = n => n.id || ('t'+n.at);
 const NO_POP = { checkin:1, ot:1, notices:1 };
-function enqueueNotif(n){ if(!n||!S.user) return; if(NO_POP[n.page]) return; const k=nKey(n);
+function enqueueNotif(n){ if(!n||!S.user) return; if(NO_POP[n.page]||n.page==='chat:TEAM') return;   // team group messages: no pop-up const k=nKey(n);
  if(acked().includes(k) || NQ.some(x=>nKey(x)===k) || (nqShowing&&nKey(nqShowing)===k)) return;
  if(S.page==='chat' && String(n.page||'')==='chat:'+S.chatCh && !document.hidden) return;   // already looking at that chat
  NQ.push(n); NQ.sort((a,b)=>a.at-b.at); pumpNotif(); }
@@ -407,7 +407,7 @@ function ackNotif(open){ const n=nqShowing; nqShowing=null; closeModal(); if(!n)
  if(n.id) api('notif.readOne',{id:n.id},true).then(()=>{ if(S.notifUnread>0){ S.notifUnread--; updateBadges(); } }).catch(()=>{});
  if(open) handlePageCode(n.page); else if(S.page==='dashboard' && !NQ.length) reload(); setTimeout(pumpNotif,300); }
 const _showFresh2 = showFresh;
-showFresh = function(n){ if(document.hidden) return _showFresh2(n); if(NO_POP[n.page]) return _showFresh2(n); if(n.page==='autoout' && S.page==='dashboard') reload(); enqueueNotif(n); };
+showFresh = function(n){ if(document.hidden) return _showFresh2(n); if(NO_POP[n.page]||n.page==='chat:TEAM') return _showFresh2(n); if(n.page==='autoout' && S.page==='dashboard') reload(); enqueueNotif(n); };
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) setTimeout(pumpNotif,800); });
 async function popUnread(){ if(!S.user||!S.token||S.user.mustChange) return; try{ const r=await api('notif.list',{},true); r.rows.filter(n=>!n.read).slice(0,10).forEach(enqueueNotif); }catch(e){} }
 const _startSync2 = startSync;
@@ -425,3 +425,16 @@ const _evDash2 = EV.dashboard;
 EV.dashboard = function(){ const d=S.d; const h=_evDash2(); const extra=dashTasks(d.tasks)+dashLeave(d.leaveNews); if(!extra) return h;
  const i=h.indexOf('<div class="card"><div class="card-h"><h3>Recent Attendance'); if(i<0) return injectTop(h,extra);
  const j=h.lastIndexOf('<div class="grid',i); const at=(j>=0&&i-j<120)?j:i; return h.slice(0,at)+'<div style="width:100%;margin-bottom:14px">'+extra+'</div>'+h.slice(at); };
+
+/* ---------------- new version found by the service worker → reload when the user is not busy ---------------- */
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e=>{ if(!e.data||!e.data.updated) return;
+ const tryReload=()=>{ if(typing()||nqShowing){ setTimeout(tryReload,5000); return; } location.reload(); }; tryReload(); });
+let verChecked=0;
+async function verCheck(){ if(Date.now()-verChecked<300000||!navigator.onLine) return; verChecked=Date.now();
+ try{ const me=((document.querySelector('script[src*="extras.js"]')||{}).src||'').match(/v=(\d+)/); const t=await fetch('index.html?n='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():''); const m=t.match(/extras\.js\?v=(\d+)/);
+  if(!me||!m||m[1]===me[1]) return;
+  if(window.caches) for(const k of await caches.keys()){ const c=await caches.open(k); await c.put('./index.html', new Response(t,{headers:{'Content-Type':'text/html'}})); }
+  const go2=()=>{ if(typing()||nqShowing){ setTimeout(go2,5000); return; } location.reload(); }; go2();
+ }catch(e){} }
+setTimeout(verCheck,3000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) verCheck(); });
