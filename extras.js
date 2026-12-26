@@ -383,3 +383,45 @@ changePw = async function(){ const cur=(v('pw0')||'').trim(), n1=(v('pw1')||'').
  const bad=pwChecks().find(c=>!c[0]); if(bad){ pwLive(); return toast(bad[2],'err'); }
  try{ await api('changePassword',{current:cur,newPassword:n1}); }catch(e){ if(e.code!=='AUTH') toast(PW_ERR[e.message]||e.message,'err'); return; }
  PC={}; toast('Password එක save වුණා ✅','ok'); S.user.mustChange=false; saveSession(S.token,S.user); go('dashboard'); };
+
+/* ---------------- every notification pops up and stays until "OK" ---------------- */
+const NQ = []; let nqShowing = null;
+const ackKey = () => 'rgh_ack_' + (S.user ? S.user.id : '');
+function acked(){ try{ return JSON.parse(store.get(ackKey())||'[]'); }catch(e){ return []; } }
+function setAcked(list){ store.set(ackKey(), JSON.stringify(list.slice(-200))); }
+const nKey = n => n.id || ('t'+n.at);
+const NO_POP = { checkin:1, ot:1, notices:1 };
+function enqueueNotif(n){ if(!n||!S.user) return; if(NO_POP[n.page]) return; const k=nKey(n);
+ if(acked().includes(k) || NQ.some(x=>nKey(x)===k) || (nqShowing&&nKey(nqShowing)===k)) return;
+ if(S.page==='chat' && String(n.page||'')==='chat:'+S.chatCh && !document.hidden) return;   // already looking at that chat
+ NQ.push(n); NQ.sort((a,b)=>a.at-b.at); pumpNotif(); }
+function pumpNotif(){ if(nqShowing||!NQ.length||document.hidden) return; const m=document.getElementById('modal');
+ if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
+ const n=NQ.shift(); nqShowing=n; beep();
+ const when=new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+ modal(`<div id="nqPop" class="nq"><div class="nq-ic">${ic('bell',26)}</div><h3>${esc(n.title)}</h3><p>${esc(n.body).replace(/\n/g,'<br>')}</p><small class="muted">${esc(when)}${NQ.length?' · තව '+NQ.length+' ක් තියෙනවා':''}</small></div>
+ <div class="acts">${n.page?`<button class="btn btn-ghost" onclick="ackNotif(true)">බලන්න</button>`:''}<button class="btn btn-primary" onclick="ackNotif(false)">${ic('check',18)} OK</button></div>`);
+ const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }
+function ackNotif(open){ const n=nqShowing; nqShowing=null; closeModal(); if(!n) return;
+ const a=acked(); a.push(nKey(n)); setAcked(a);
+ if(n.id) api('notif.readOne',{id:n.id},true).then(()=>{ if(S.notifUnread>0){ S.notifUnread--; updateBadges(); } }).catch(()=>{});
+ if(open) handlePageCode(n.page); else if(S.page==='dashboard' && !NQ.length) reload(); setTimeout(pumpNotif,300); }
+const _showFresh2 = showFresh;
+showFresh = function(n){ if(document.hidden) return _showFresh2(n); if(NO_POP[n.page]) return _showFresh2(n); if(n.page==='autoout' && S.page==='dashboard') reload(); enqueueNotif(n); };
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) setTimeout(pumpNotif,800); });
+async function popUnread(){ if(!S.user||!S.token||S.user.mustChange) return; try{ const r=await api('notif.list',{},true); r.rows.filter(n=>!n.read).slice(0,10).forEach(enqueueNotif); }catch(e){} }
+const _startSync2 = startSync;
+startSync = function(){ _startSync2(); setTimeout(popUnread,2500); };
+
+/* ---------------- employee dashboard: today's tasks + leave decisions ---------------- */
+function dashTasks(list){ if(!list||!list.length) return ''; const done=list.filter(x=>x.done).length;
+ return `<div class="card mt"><div class="card-h"><h3>✅ අද වැඩ</h3><b>${done} / ${list.length}</b></div>
+ ${list.map(k=>`<label class="task ${k.done?'done':''}"><input type="checkbox" ${k.done?'checked':''} onchange="tickTask('${esc(k.id)}',this.checked)"><span class="grow"><b>${esc(k.title)}</b><small>${k.emp==='ALL'?'හැමෝටම':'ඔබට'} · ${k.repeat==='DAILY'?'හැමදාම':'අද විතරයි'}</small></span></label>`).join('')}
+ ${done===list.length?'<div class="note ok mt">🎉 අද වැඩ ඔක්කොම ඉවරයි!</div>':''}</div>`; }
+function dashLeave(list){ if(!list||!list.length) return '';
+ return `<div class="card mt"><div class="card-h"><h3>📅 ඔබේ නිවාඩු ඉල්ලීම්</h3><button class="btn btn-ghost btn-sm" onclick="go('history')">All →</button></div>
+ ${list.map(l=>`<div class="list-item"><div style="font-size:24px">${l.status==='APPROVED'?'✅':'❌'}</div><div class="grow"><b>${niceDate(l.date)} · ${l.type==='FULL'?'සම්පූර්ණ දවස':'බාගයක්'}</b><small>${l.status==='APPROVED'?'Approve කළා':'Reject කළා'}${l.by?' · '+esc(l.by):''}</small></div>${chip(l.status)}</div>`).join('')}</div>`; }
+const _evDash2 = EV.dashboard;
+EV.dashboard = function(){ const d=S.d; const h=_evDash2(); const extra=dashTasks(d.tasks)+dashLeave(d.leaveNews); if(!extra) return h;
+ const i=h.indexOf('<div class="card"><div class="card-h"><h3>Recent Attendance'); if(i<0) return injectTop(h,extra);
+ const j=h.lastIndexOf('<div class="grid',i); const at=(j>=0&&i-j<120)?j:i; return h.slice(0,at)+'<div style="width:100%;margin-bottom:14px">'+extra+'</div>'+h.slice(at); };
