@@ -345,3 +345,5 @@ img.av.avp{object-fit:cover;background:#e2e8f0;padding:0}
 .ps-sign{display:flex;justify-content:space-between;gap:30px;margin-top:50px}
 .ps-sign div{flex:1;border-top:1px solid #334155;padding-top:6px;font-size:12px;text-align:center}
 @media(max-width:560px){.ps-cols{grid-template-columns:1fr}.tgt-h b{font-size:28px}}
+.gps-live{display:flex;gap:10px;align-items:center;background:#f1f5f9;border-radius:12px;padding:12px;margin-top:10px;font-size:14px}
+.spin.sm{width:22px;height:22px;border-width:3px;flex:none}
