@@ -68,7 +68,7 @@ const ICONS = {
 };
 const ic = (n,s=20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
 const AV_COLORS = ['#1a37b8','#0d9488','#db2777','#d97706','#7c3aed','#2563eb','#16a34a','#dc2626'];
-const avatar = (name,size) => { let h=0; for(const c of String(name)) h=(h*31+c.charCodeAt(0))%997; const st=size?`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px;`:''; return `<span class="av" style="${st}background:${AV_COLORS[h%AV_COLORS.length]}">${esc(String(name)[0]||'?')}</span>`; };
+const avatar = (name,size) => { const ph=window.PHOTOS&&PHOTOS[String(name)]; if(ph) return `<img class="av avp" src="${ph}" alt="" style="${size?`width:${size}px;height:${size}px;`:''}">`; let h=0; for(const c of String(name)) h=(h*31+c.charCodeAt(0))%997; const st=size?`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px;`:''; return `<span class="av" style="${st}background:${AV_COLORS[h%AV_COLORS.length]}">${esc(String(name)[0]||'?')}</span>`; };
 
 const ST = {FULL:['Full Day','c-green'],HALF:['Late / Early','c-amber'],WORKING:['Checked In','c-blue'],INCOMPLETE:['Incomplete','c-red'],ABSENT:['Absent (Deduct)','c-red'],NONE:['Not Marked','c-slate'],
  PENDING:['Pending','c-amber'],APPROVED:['Approved','c-green'],REJECTED:['Rejected','c-red'],CONFIRMED:['Confirmed','c-teal'],AWAIT:['Awaiting Admin','c-amber'],
@@ -87,7 +87,7 @@ const S = {
  attDate:localToday(), leaveTab:'PENDING', salEmp:'', salYM:curYM(), myYM:curYM(), myAttYM:curYM(), balYM:curYM(), repYM:curYM(), repEmp:'', loanEmp:''
 };
 function saveSession(token,user){ S.token=token; S.user=user; store.set('rgh_token',token); store.set('rgh_user',JSON.stringify(user)); }
-function clearSession(){ S.token=''; S.user=null; S.d=null; store.del('rgh_token'); store.del('rgh_user'); }
+function clearSession(){ PC={}; S.prefetched=false; S.token=''; S.user=null; S.d=null; store.del('rgh_token'); store.del('rgh_user'); }
 
 /* ---------------- server calls ---------------- */
 let loadCount = 0;
@@ -95,13 +95,13 @@ function busy(on){ loadCount += on?1:-1; document.getElementById('load').classLi
 async function api(action, data={}, quiet=false){
  if(!API || API.indexOf('PASTE_')===0) throw Object.assign(new Error('The app is not connected yet. Put the Web App URL in config.js.'),{code:'CONFIG'});
  if(!navigator.onLine) throw Object.assign(new Error('No internet connection. Please connect and try again.'),{code:'OFFLINE'});
- if(!quiet) busy(true);
+ const q = quiet || S.quietLoad; if(!q) busy(true);
  let j;
  try{
   const res = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:S.token,data}),redirect:'follow'});
   j = await res.json();
  }catch(e){ throw Object.assign(new Error('Could not reach the server. Check your internet and try again.'),{code:'NETWORK'}); }
- finally{ if(!quiet) busy(false); }
+ finally{ if(!q) busy(false); }
  if(!j.ok){
   if(j.code==='AUTH' && action!=='login'){ stopSync(); clearSession(); render(); toast(j.error,'err'); }
   if(j.code==='MUST_CHANGE' && S.user){ S.user.mustChange=true; saveSession(S.token,S.user); S.page='password'; render(); }
@@ -110,7 +110,7 @@ async function api(action, data={}, quiet=false){
  return j.data;
 }
 /** Run an action, show the error as a toast, return null on failure. */
-async function run(action,data,okMsg){ try{ const r=await api(action,data); if(okMsg) toast(okMsg,'ok'); return r; }catch(e){ if(e.code!=='AUTH') toast(e.message,'err'); return null; } }
+async function run(action,data,okMsg){ try{ const r=await api(action,data); PC={}; if(okMsg) toast(okMsg,'ok'); return r; }catch(e){ if(e.code!=='AUTH') toast(e.message,'err'); return null; } }
 
 /* ---------------- UI helpers ---------------- */
 function toast(msg, kind=''){ const t=document.createElement('div'); t.className='toast '+kind; t.innerHTML=(kind==='ok'?ic('check',18):kind==='err'?ic('alert',18):ic('info',18))+'<span>'+esc(msg)+'</span>'; document.getElementById('toast').appendChild(t); setTimeout(()=>t.remove(),kind==='err'?5000:3200); }
@@ -181,13 +181,22 @@ function pages(){
 const BOTTOM = { ADMIN:['dashboard','attendance','chat','salary'], EMPLOYEE:['dashboard','attendance','chat','leave'] };
 const SHORT = { attendance:'Attendance', leaves:'Leave', leave:'Leave', salary:'Salary', dashboard:'Home', chat:'Chat' };
 
-async function go(p){ closeModal(); S.page=p; S.sideOpen=false; S.d=null; render(); window.scrollTo(0,0); await loadPage(); }
-async function loadPage(){
+/* Page cache: a page opened before shows at once, then refreshes quietly in the background. */
+let PC = {};
+let pageKey = p => (p||S.page)+'|'+JSON.stringify([S.attDate,S.leaveTab,S.calYM,S.balYM,S.salYM,S.salEmp,S.loanEmp,S.advTab,S.myAttYM,S.myYM,S.repYM,S.repEmp]);
+const NO_CACHE = { chat:1, password:1 };
+async function go(p){ closeModal(); S.page=p; S.sideOpen=false; const c=!NO_CACHE[p]&&PC[pageKey()]; S.d=c?JSON.parse(c):null; render(); window.scrollTo(0,0); if(c && S.page==='chat') scrollMsgs(); await loadPage(!!c); }
+function typing(){ const a=document.activeElement; return !!(document.getElementById('modal').innerHTML || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))); }
+async function prefetch(list){ for(const p of list){ const P=pages()[p]; if(!P||!P.load||NO_CACHE[p]||PC[pageKey(p)]) continue; S.quietLoad=true; try{ PC[pageKey(p)]=JSON.stringify(await P.load()); }catch(e){} finally{ S.quietLoad=false; } } }
+async function loadPage(bg){
  const P=pages()[S.page]; if(!P){ return go('dashboard'); }
- const my=++S.seq;
+ const my=++S.seq, key=pageKey();
  if(!P.load){ S.d={}; render(); return; }
- try{ const d=await P.load(); if(my!==S.seq) return; S.d=d; }
- catch(e){ if(my!==S.seq) return; if(e.code==='AUTH'||e.code==='MUST_CHANGE') return; S.d={__error:e.message}; }
+ let same=false;
+ if(bg) S.quietLoad=true;
+ try{ const d=await P.load(); if(my!==S.seq) return; const js=JSON.stringify(d); same = bg && PC[key]===js; if(!NO_CACHE[S.page]) PC[key]=js; if(!same && bg && typing()) return; S.d=d; }
+ catch(e){ if(my!==S.seq) return; if(e.code==='AUTH'||e.code==='MUST_CHANGE') return; if(bg) return; S.d={__error:e.message}; }
+ finally{ if(bg) S.quietLoad=false; }
  if(S.user && S.user.role==='ADMIN' && S.d){
   if(S.page==='dashboard' && S.d.toConfirm!==undefined) Object.assign(S.counts,{att:S.d.toConfirm,leaves:S.d.pendingLeaveCount,adv:S.d.pendingAdvances});
   if(S.page==='advances' && S.d.pending!==undefined) S.counts.adv=S.d.pending;
@@ -196,12 +205,12 @@ async function loadPage(){
  if(S.user && S.user.role==='EMPLOYEE' && S.d && !S.d.__error && S.page==='dashboard'){
   S.empToday={date:localToday(),checked:!!(S.d.rec&&(S.d.rec.in||S.d.rec.type==='ABSENT')),leaveToday:S.d.leaveToday,alarmAt:S.d.alarmAt,alarmed:S.empToday&&S.empToday.date===localToday()&&S.empToday.alarmed};
  }
- render();
- if(S.page==='chat') scrollMsgs();
+ if(!same){ render(); if(S.page==='chat') scrollMsgs(); }
+ if(S.page==='dashboard' && S.user && !S.prefetched && !S.user.mustChange){ S.prefetched=true; setTimeout(()=>prefetch(S.user.role==='ADMIN'?['attendance','leaves','salary','employees','tasks','loans']:['attendance','leave','salary','mycal','tasks','history','calendar']),800); }
  if(S.page==='dashboard' && S.user && S.user.role==='EMPLOYEE' && S.d && S.d.autoOut && S.d.autoOut.length && !S.autoAsked){ S.autoAsked=true; const a=S.d.autoOut[0]; beep(); modal(`<h3>🕔 Automatic check-out</h3>${autoOutCards([a])}<div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Later</button></div>`); }
  alarmCheck();
 }
-const reload = () => loadPage();
+const reload = () => { delete PC[pageKey()]; return loadPage(); };
 function toggleSide(o){ S.sideOpen=o; render(); }
 function logout(){ confirmDlg('Log out?','You will need to sign in again.','Log out',async()=>{ stopSync(); try{ await api('logout'); }catch(e){} clearSession(); render(); }); }
 
@@ -251,14 +260,14 @@ function loginView(){
  <div class="field"><label for="lp">Password</label><div class="inp-ic">${ic('lock',18)}<input id="lp" type="password" autocomplete="current-password" placeholder="••••••••"><button type="button" class="eye" onclick="const p=document.getElementById('lp');p.type=p.type==='password'?'text':'password'" aria-label="Show password">${ic('eye',18)}</button></div></div>
  <button class="btn btn-primary btn-block" type="button" onclick="doLogin()" style="padding:14px">${ic('login',18)} Sign In</button>
  ${S.installEvt?`<button class="btn btn-ghost btn-block install-btn" onclick="installApp()">${ic('phone',18)} Install App on this phone</button>`:''}
- <p class="center muted" style="font-size:12px;margin-top:16px">Forgot your password? Ask the admin to reset it.</p>
+ <p class="center" style="font-size:13px;margin-top:16px"><a class="link" onclick="forgotDlg()">Password එක අමතක වුණාද?</a></p>
  </div></div>`;
 }
 async function doLogin(){
  const u=(v('lu')||'').trim(), p=v('lp')||'';
  if(!u||!p) return toast('Enter your username and password.','err');
- try{ const r=await api('login',{username:u,password:p}); saveSession(r.token,r.user); S.page=r.user.mustChange?'password':'dashboard'; S.counts={leaves:0,att:0}; render(); festRefresh(); toast('Welcome, '+r.user.name,'ok'); loadPage(); startSync(); enablePush(true); }
- catch(e){ toast(e.message,'err'); }
+ try{ const r=await api('login',{username:u,password:p,device:devId(),ua:navigator.userAgent.slice(0,200)}); saveSession(r.token,r.user); S.page=r.user.mustChange?'password':'dashboard'; S.counts={leaves:0,att:0}; render(); festRefresh(); toast('Welcome, '+r.user.name,'ok'); loadPage(); startSync(); enablePush(true); }
+ catch(e){ if(e.code==='DEVICE') return deviceBlocked(e.message); toast(e.message,'err'); }
 }
 async function installApp(){ if(!S.installEvt) return; S.installEvt.prompt(); try{ await S.installEvt.userChoice; }catch(e){} S.installEvt=null; render(); }
 
@@ -320,6 +329,9 @@ function breakdown(p){
  ${row(5,'Extra Half-Day Leave Deductions',neg(p.extraHalfDed),p.extraHalfDed?'neg':'',`${p.extraHalf.length} × ${lkr(R.half)}`)}
  ${row(6,'Unused Leave Bonus','+ '+lkr(p.bonus),'pos',`${p.unused} unused day(s) × ${lkr(R.full)}`)}
  ${row(7,'Other Deductions / Loans',neg(p.loanTotal),p.loanTotal?'neg':'',`${p.loans.length} record(s), deducted in full`)}
+ ${p.otPay?row('⏱','Overtime (OT)','+ '+lkr(p.otPay),'pos',`${minTxt(p.otMin)} · ${(p.otList||[]).length} day(s)`):''}
+ ${p.perfect?row('⭐','Perfect Attendance Bonus',p.perfectBonus?'+ '+lkr(p.perfectBonus):lkr(0),p.perfectBonus?'pos':'',p.perfect.ok?'Every working day on time 🎉':'Not this month: '+esc((p.perfect.why||[]).join(', '))):''}
+ ${p.delivery?row('📦','Delivery Target Bonus',p.deliveryBonus?'+ '+lkr(p.deliveryBonus):lkr(0),p.deliveryBonus?'pos':'',p.delivery.pct==null?'No delivery figures yet':`Delivered ${p.delivery.pct}% · target above ${p.delivery.target}%`):''}
  ${p.carryIn?row('↺','Balance carried from last month',neg(p.carryIn),'neg','Deductions that were more than last month\'s salary'):''}
  <div class="bd-net"><span>8. Net Salary</span><b>${lkr(p.payable)}</b></div>
  ${p.carryOut?`<div class="note err mt">${ic('alert',18)}<span>Deductions are ${lkr(p.carryOut)} more than this month's salary. This balance will be deducted next month.</span></div>`:''}
@@ -724,7 +736,7 @@ function msgsHTML(rows){
   const day=new Date(m.at).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
   if(day!==last){ out+=`<div class="day-sep"><span>${day}</span></div>`; last=day; }
   const time=new Date(m.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-  out+=`<div class="msg ${m.mine?'me':''}">${!m.mine?`<div class="who">${esc(m.name)}</div>`:''}<div class="bub-m">${m.deleted?'<i class="muted">Message deleted</i>':`${m.photo?`<img class="ph" data-pid="${esc(m.id)}" alt="Photo" onclick="viewPhoto('${esc(m.id)}')">`:''}${m.text?`<div class="txt">${esc(m.text)}</div>`:''}`}
+  out+=`<div class="msg ${m.mine?'me':''}">${!m.mine?`<div class="who">${esc(m.name)}</div>`:''}<div class="bub-m">${m.deleted?'<i class="muted">Message deleted</i>':m.sticker?stickerHTML(m.sticker):`${m.photo?`<img class="ph" data-pid="${esc(m.id)}" alt="Photo" onclick="viewPhoto('${esc(m.id)}')">`:''}${m.text?`<div class="txt">${esc(m.text)}</div>`:''}`}
   <div class="meta">${time}${m.canDelete?` · <a onclick="delMsg('${esc(m.id)}')">Delete</a>`:''}</div></div></div>`;
  });
  return out;
@@ -777,9 +789,10 @@ function chatView(){
  <button class="btn btn-primary" onclick="sendChat()" aria-label="Send">${ic('send',18)}</button></div></div></div>`;
 }
 async function loadChat(){
- const ch=await api('chat.channels');
- if(!S.chatCh || !ch.rows.some(c=>c.ch===S.chatCh)) S.chatCh='TEAM';
- const m=await api('chat.messages',{channel:S.chatCh});
+ const want=S.chatCh||'TEAM';
+ const [ch,m0]=await Promise.all([api('chat.channels'), api('chat.messages',{channel:want}).catch(()=>null)]);
+ if(!ch.rows.some(c=>c.ch===want)) S.chatCh='TEAM'; else S.chatCh=want;
+ const m=(m0 && S.chatCh===want) ? m0 : await api('chat.messages',{channel:S.chatCh});
  const c=ch.rows.find(x=>x.ch===S.chatCh); if(c) c.unread=0;
  S.counts.chat=ch.rows.reduce((s,x)=>s+x.unread,0);
  return { channels: ch.rows, msgs: m };
@@ -835,6 +848,7 @@ function sendWhatsApp(){
   L('Basic salary',lkr(p.basic)), L('Unused leave bonus','+ '+lkr(p.bonus)+' ('+p.unused+' day(s))'),
   p.absentDed?L('Full-day deductions',neg(p.absentDed)+' ('+p.absentDays.length+')'):null, p.halfDed?L('Late / early',neg(p.halfDed)+' ('+p.halfDays.length+' day(s))'):null,
   p.extraFullDed?L('Extra leave (full)',neg(p.extraFullDed)):null, p.extraHalfDed?L('Extra leave (half)',neg(p.extraHalfDed)):null,
+  p.otPay?L('Overtime','+ '+lkr(p.otPay)+' ('+minTxt(p.otMin)+')'):null, p.perfectBonus?L('Perfect attendance bonus','+ '+lkr(p.perfectBonus)):null, p.deliveryBonus?L('Delivery target bonus','+ '+lkr(p.deliveryBonus)):null,
   p.loanTotal?L('Loans / advances',neg(p.loanTotal)):null, p.carryIn?L('From last month',neg(p.carryIn)):null,
   '———————', '*'+L('Net salary',lkr(p.payable))+'*', p.carryOut?'Balance to next month: '+lkr(p.carryOut):null, '', 'Leave used: '+p.used+' of '+p.rules.leave].filter(x=>x!==null);
  window.open('https://wa.me/'+encodeURIComponent(d.phone)+'?text='+encodeURIComponent(lines.join('\n')),'_blank','noopener');
