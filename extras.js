@@ -809,10 +809,24 @@ function monthPayCard(m){ if(!m) return ''; const mo=MONTHS[+m.ym.slice(5)-1];
  <div class="mp-now">LKR ${bnum(m.now)}</div>
  <div class="muted" style="font-size:12.5px">${m.items.length?'සම්පූර්ණ පඩිය LKR '+bnum(m.full)+' · වෙනස්කම් පහළින්':'නිවාඩු 4ම නොගෙන වැඩ කළොත් ලැබෙන සම්පූර්ණ පඩිය'}</div>
  <div class="mp-list"><div class="mp-row"><span>සම්පූර්ණ පඩිය<small>basic + නොගත්ත නිවාඩු bonus</small></span><b>${bnum(m.full)}</b></div>
- ${m.items.map(i=>`<div class="mp-row"><span>${esc(i.t)}${i.s?`<small>${esc(i.s)}</small>`:''}</span><b class="${i.a<0?'neg':'pos'}">${i.a<0?'−':'+'} ${bnum(Math.abs(i.a))}</b></div>`).join('')}
+ ${m.items.map(i=>`<div class="mp-row${/^(🏆|🚚)/.test(i.t)?' mp-bonus':''}"><span>${esc(i.t)}${i.s?`<small>${esc(i.s)}</small>`:''}</span><b class="${i.a<0?'neg':'pos'}">${i.a<0?'−':'+'} ${bnum(Math.abs(i.a))}</b></div>`).join('')}
  <div class="mp-row tot"><span>දැනට ඔයාගේ පඩිය</span><b>LKR ${bnum(m.now)}</b></div></div>
  </div>`; }
+/* Bonus celebration: from the day before the month's last day, once per bonus per month */
+function bonusCelebrate(m){
+  const b=m&&m.bonus; if(!b||!(b.perfect||b.delivery)||!S.user) return;
+  const k='rgh_bonus_'+S.user.id+'_'+m.ym+'_'+(b.perfect?'p':'')+(b.delivery?'d':''); if(store.get(k)) return;
+  if(document.querySelector('#modal .dlg')){ setTimeout(()=>bonusCelebrate(m),3000); return; }
+  store.set(k,'1');
+  const rows=[b.perfect?`<div class="bc-row" style="animation-delay:.5s"><span>🏆 Perfect attendance bonus</span><b>+ ${bnum(b.perfect)}</b></div>`:'',
+    b.delivery?`<div class="bc-row" style="animation-delay:.9s"><span>🚚 Delivery bonus${b.pct!=null?' ('+b.pct+'%)':''}</span><b>+ ${bnum(b.delivery)}</b></div>`:''].join('');
+  confetti(160); try{beep();}catch(e){}
+  modal(`<div class="center bc"><div class="bc-trophy">${b.perfect?'🏆':'🚚'}</div><h3 class="mt">සුබ පැතුම්! 🎉</h3>
+   <p class="muted">${b.perfect&&b.delivery?'Perfect attendance එකයි team එකේ delivery ඉලක්කයයි දෙකම දිනුවා!':b.perfect?'මාසෙම නිවාඩු, පරක්කු නැතුව වැඩ කරලා perfect bonus එක දිනුවා!':'Team එකේ delivery success rate එක ඉලක්කය පැන්නා!'}</p>
+   <div class="bc-list">${rows}</div><div class="bc-tot">ඔයාගේ පඩියට එකතු වුණා ✅<b>LKR ${bnum(m.now)}</b></div></div>
+   <div class="acts"><button class="btn btn-primary" onclick="closeModal();setTimeout(()=>confetti(80),200)">ස්තූතියි 🙏</button></div>`);
+}
 const _evDashM = EV.dashboard;
-EV.dashboard = function(){ const d=S.d, h=_evDashM(); return d&&d.month ? injectTop(h, monthPayCard(d.month)) : h; };
+EV.dashboard = function(){ const d=S.d, h=_evDashM(); if(d&&d.month) setTimeout(()=>bonusCelebrate(d.month),1200); return d&&d.month ? injectTop(h, monthPayCard(d.month)) : h; };
 const _evSalM = EV.salary;
 EV.salary = function(){ const p=S.d, h=_evSalM(); return p&&p.month ? monthPayCard(p.month)+'<div style="height:14px"></div>'+h : h; };
