@@ -591,7 +591,7 @@ function reopenPay(empId,ym,name){
 async function doReopen(empId,ym){ if(await run('adm.reopen',{empId,ym,reason:v('roWhy')},'Salary reopened')){ closeModal(); reload(); } }
 function editEmp(id){
  const d=S.d, e=id?d.rows.find(x=>x.id===id):null, prob=lkr(d.probationSalary), months=d.probationMonths;
- const optSel=(cur)=>`<select id="eReg" class="input">${d.options.map(o=>`<option value="${o}" ${o===cur?'selected':''}>${lkr(o)}</option>`).join('')}</select>`;
+ const optSel=(cur)=>`<input id="eReg" type="number" min="1" step="1" class="input" inputmode="numeric" value="${Number(cur)||''}" placeholder="LKR">`;
  let salaryField;
  if(!e) salaryField=`<div class="field"><label for="eJoin">Join date</label><input id="eJoin" type="date" class="input" value="${d.today}"></div>
   <div class="field"><label>Basic salary — first ${months} months</label><div class="input" style="background:#f8fafc"><b>${prob}</b></div></div>
