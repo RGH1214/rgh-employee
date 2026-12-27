@@ -121,6 +121,12 @@ textarea.input{min-height:90px;resize:vertical}
  .tbl.resp td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:7px 0;text-align:right}
  .tbl.resp td:before{content:attr(data-l);color:var(--muted);font-size:12.5px;font-weight:600;text-align:left}
  .tbl.resp td.num{text-align:right}
+ .tbl.resp,.tbl.resp tbody,.tbl.resp tr{display:block;width:100%;min-width:0;max-width:100%}
+ .tbl.resp td{flex-wrap:wrap;min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+ .tbl.resp td:before{flex:none;max-width:45%}
+ .tbl.resp td>*{min-width:0;max-width:100%}
+ .tbl.resp td>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+ .tbl.resp td .btn{white-space:normal;max-width:100%}
 }
 
 /* salary breakdown */
