@@ -647,6 +647,7 @@ async function syncTick(){
  syncBusy=true; let r;
  try{ r=await api('sync',{stamp:S.syncStamp||'',lastNotifAt:S.lastNotifAt||0},true); }catch(e){ syncBusy=false; return; }
  syncBusy=false;
+ if(r.dv!==undefined){ if(S.dv && r.dv!==S.dv && S.page==='dashboard' && S.user.role==='ADMIN' && !document.hidden && !typing()) loadPage(true); if(!(S.dv && r.dv!==S.dv && typing())) S.dv=r.dv; }
  if(!r.same){
   S.syncStamp=r.stamp; S.notifUnread=r.notifUnread; S.counts.chat=r.chatUnread;
   const fresh=(r.fresh||[]).filter(n=>n.at>(S.lastNotifAt||0));
