@@ -406,3 +406,16 @@ img.av.avp{object-fit:cover;background:#e2e8f0;padding:0}
 .chip.c-amber{}
 .stay-box{margin:14px 0;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,#ede9fe,#dbeafe);border:2px solid #6366f1;font-size:15px;display:flex;flex-direction:column;gap:4px}
 .stay-box small{color:#475569;font-size:12.5px}.stay-adm{border:2px solid #6366f1}
+
+/* admin: stay until 5:25 (hold button) */
+.sh-card{border:2px solid #c7d2fe}
+.sh-card h3{margin:0 0 4px}.sh-card p{margin:0 0 14px;color:var(--muted,#64748b);font-size:13.5px;line-height:1.5}
+.hold{position:relative;height:56px;border-radius:16px;background:#e0e7ff;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:800;color:#3730a3;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
+.hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#6366f1,#8b5cf6);transition:width .15s ease-out}
+.hold.on i{width:100%;transition:width 1s linear}
+.hold.done i{width:100%}
+.hold.on span,.hold.done span{color:#fff}
+.hold span{position:relative;transition:color .3s}
+.sh-on{border-color:#86efac;background:#f0fdf4}
+.sh-top{display:flex;gap:12px;align-items:flex-start}.sh-ok{font-size:28px;line-height:1}
+.sh-on p{margin:0}.sh-cancel{margin-top:12px}
