@@ -868,7 +868,15 @@ EV.dashboard = function(){ const h=_evDashS(), s=stayActive(); if(!s) return h;
  return injectTop(h, `<div class="stay-box">🕔 <b>අද ${fmt12(s.until)} දක්වා ඉන්න</b><small>අද වැඩ තියෙනවා. කරුණාකර ${fmt12(s.until)} දක්වා shop එකේ ඉඳලා ඊට පස්සේ check out කරන්න.</small></div>`); };
 const _doOutS = doCheckOut;
 doCheckOut = function(cut){ const s=stayActive(); if(!s) return _doOutS(cut);
- return confirmDlg('අද '+fmt12(s.until)+' දක්වා ඉන්න කිව්වා',`අද වැඩ තියෙනවා. කරුණාකර <b>${fmt12(s.until)}</b> දක්වා ඉඳලා check out කරන්න. තාමත් දැන්ම check out කරන්නද?`,'ඔව්, check out',()=>_doOutS(cut),true); };
+ window.__stayOutGo=()=>{ closeModal(); _doOutS(cut); };
+ window.__stayCancel=()=>{ closeModal(); modal(`<div class="nq"><div class="nq-ic">🕔</div><h3>එහෙනම් දැන් check out වෙනවද?</h3>
+ <div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn btn-ghost" data-wait onclick="closeModal()">නෑ</button><button class="btn btn-primary" data-wait onclick="__stayOutGo()">ඔව්, check out</button></div></div>`); waitBtns(5); };
+ modal(`<div class="nq"><div class="nq-ic">🕔</div><h3>අද හවස ${fmt12(s.until)} දක්වා ඉන්න</h3><p>අද වැඩ තියෙනවා. කරුණාකර හවස <b>${fmt12(s.until)}</b> දක්වා shop එකේ ඉඳලා ඊට පස්සේ check out කරන්න.</p>
+ <div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn btn-ghost" data-wait onclick="__stayCancel()">Cancel</button><button class="btn btn-primary" data-wait onclick="closeModal()">OK</button></div></div>`); waitBtns(5); };
+/* buttons marked data-wait stay locked for n seconds so the message is read first */
+function waitBtns(n){ const bs=[...document.querySelectorAll('#modal [data-wait]')]; const lab=bs.map(b=>b.innerHTML); let t=n;
+ const show=()=>bs.forEach((b,i)=>{ b.disabled=t>0; b.style.opacity=t>0?'.45':''; b.innerHTML=lab[i]+(t>0?' ('+t+')':''); });
+ show(); const iv=setInterval(()=>{ t--; if(!document.body.contains(bs[0])){ clearInterval(iv); return; } show(); if(t<=0) clearInterval(iv); },1000); }
 const _avDashS = AV.dashboard;
 AV.dashboard = function(){ const d=S.d, h=_avDashS(); if(!d||!d.stayAt) return h; const until=d.stay?d.stay.until:d.stayAt, past=toMin(nowHM())>=toMin(until);
  if(!d.stay && past) return h;
@@ -995,3 +1003,9 @@ submitLeave = async function(){ const date=v('lvDate'), type=(document.querySele
  window.__perfLvGo=()=>{ closeModal(); _submitLeaveP(); };
  modal(`<div class="nq"><div class="nq-ic">🌴</div><h3>මේ මාසේ නිවාඩු ${esc(String(c.maxLeave))}ක් පනිනවා</h3><p>Perfect bonus එකට මාසෙකට නිවාඩු <b>${esc(String(c.maxLeave))}ක් විතරයි</b> ගන්න පුළුවන්. මේ නිවාඩුවත් එක්ක <b>${esc(SI_MON[+c.month.slice(5,7)-1])}</b> මාසේ නිවාඩු <b>${esc(String(c.leaveDays))}ක්</b> වෙනවා.<br><br>ඒ නිසා මේ මාසේ perfect bonus එක ලැබෙන්නේ නෑ. තාමත් ඉල්ලන්නද?</p></div>
  <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">නෑ, එපා</button><button class="btn btn-primary" onclick="__perfLvGo()">ඔව්, ඉල්ලන්න</button></div>`); };
+
+/* ---------------- every pop-up: sound + vibrate ---------------- */
+let __lastBeep=0; const _beep0=beep; beep=function(x){ __lastBeep=Date.now(); return _beep0(x); };
+const __sig=h=>{ const m=String(h||'').match(/<h3[^>]*>([\s\S]*?)<\/h3>/); return (m?m[1]:String(h||'').replace(/<[^>]+>/g,'').slice(0,60)).trim(); };
+let __lastSig=''; const _modal0=modal; modal=function(html){ const el=document.getElementById('modal'), was=!!(el&&el.innerHTML), sig=__sig(html), fresh=!was||sig!==__lastSig; __lastSig=sig; _modal0(html);
+ if(fresh) setTimeout(()=>{ if(Date.now()-__lastBeep>800) beep(); try{ navigator.vibrate&&navigator.vibrate([180,80,180]); }catch(x){} },60); };
