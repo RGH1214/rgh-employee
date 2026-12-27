@@ -815,7 +815,7 @@ editEmp = function(id){ _editEmpJ(id); if(!id) return; const e=S.d.rows.find(x=>
  f.closest('.field').outerHTML=`<div class="note warn">${ic('info',18)}<span>මේ කෙනා register link එකෙන් ආවේ. ආපු දවසයි basic පඩියයි දාන්න.</span></div>
  <div class="field mt"><label for="eJoinNew">Join date (වැඩට ආපු දවස)</label><input id="eJoinNew" type="date" class="input" value="${d.today}"></div>
  <div class="field"><label>Basic salary — first ${d.probationMonths} months</label><div class="input" style="background:#f8fafc"><b>${lkr(d.probationSalary)}</b></div></div>
- <div class="field"><label for="eReg">Basic salary after ${d.probationMonths} months</label><select id="eReg" class="input">${d.options.map(o=>`<option value="${o}">${lkr(o)}</option>`).join('')}</select></div>`; };
+ <div class="field"><label for="eReg">Basic salary after ${d.probationMonths} months</label><input id="eReg" type="number" min="1" step="1" class="input" inputmode="numeric" value="${Number(d.options[0])||''}" placeholder="LKR"></div>`; };
 const _saveEmpJ = saveEmp;
 saveEmp = async function(id){ const j=document.getElementById('eJoinNew'); if(id && j){ if(!j.value) return toast('Join date එක දාන්න.','err');
   const r=await run('adm.setupJoin',{id,joinDate:j.value,regularSalary:Number(v('eReg'))}); if(!r) return; }
