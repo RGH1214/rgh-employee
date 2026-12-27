@@ -241,14 +241,14 @@ function render(){
   <nav class="nav">${menu.map(k=>`<a class="${S.page===k?'on':''}" onclick="go('${k}')">${ic(P[k].i)}<span>${P[k].t}</span>${badge(k)}</a>`).join('')}</nav>
   <div class="side-foot">
    ${S.installEvt?`<a class="logout" style="color:#93c5fd" onclick="installApp()">${ic('phone')} Install App</a>`:''}
-   <div class="me">${avatar(S.user.name)}<div><b>${esc(S.user.name)}</b><small>${admin?'Administrator':'Employee'}</small></div></div>
+   <div class="me" onclick="go('profile')" style="cursor:pointer">${avatar(S.user.name)}<div><b>${esc(S.user.name)}</b><small>${admin?'Administrator':'Employee'}</small></div></div>
    <a class="logout" onclick="logout()">${ic('logout')} Logout</a></div>
  </aside>
  <div class="scrim ${S.sideOpen?'show':''}" onclick="toggleSide(false)"></div>
  <main class="main">
   <header class="topbar"><button class="icon-btn mob" onclick="toggleSide(true)" aria-label="Menu">${ic('menu')}</button><h1>${cur.t}</h1>
    <div class="tb-right"><button class="icon-btn" onclick="reload()" aria-label="Refresh" title="Refresh">${ic('refresh')}</button>
-   <button class="icon-btn" onclick="openNotifs()" aria-label="Notifications">${ic('bell')}<i class="dot" data-badge="notif" style="${S.notifUnread?'':'display:none'}">${S.notifUnread||''}</i></button>${avatar(S.user.name)}</div></header>
+   <button class="icon-btn" onclick="openNotifs()" aria-label="Notifications">${ic('bell')}<i class="dot" data-badge="notif" style="${S.notifUnread?'':'display:none'}">${S.notifUnread||''}</i></button><a class="me-av" onclick="go('profile')" title="My Profile" aria-label="My Profile" style="cursor:pointer;display:inline-flex">${avatar(S.user.name)}</a></div></header>
   <div class="content">${body}</div>
  </main>
  ${bottom.length?`<nav class="bnav">${bottom.map(k=>`<a class="${S.page===k?'on':''}" onclick="go('${k}')" style="position:relative">${ic(P[k].i,22)}<span>${SHORT[k]||P[k].t}</span>${k==='chat'?`<i class="dot bdot" data-badge="chat" style="${S.counts.chat?'':'display:none'}">${S.counts.chat||''}</i>`:''}</a>`).join('')}<a onclick="toggleSide(true)">${ic('more',22)}<span>More</span></a></nav>`:''}`;
@@ -345,7 +345,7 @@ function breakdown(p){
   <h4>Late / early days (${p.halfDays.length})</h4>${p.lateList?li(p.lateList,x=>`<li>${niceDate(x.date)} — ${x.late?'late '+minTxt(x.late):''}${x.late&&x.early?', ':''}${x.early?'left '+minTxt(x.early)+' early':''} → − ${lkr(x.fee)}</li>`):li(p.halfDays,d=>`<li>${niceDate(d)}</li>`)}
   ${p.covered&&p.covered.length?`<h4>Not deducted — already covered by approved leave (${p.covered.length})</h4>${li(p.covered,d=>`<li>${niceDate(d)}</li>`)}`:''}
   <h4>Full-day absences marked by admin (${p.absentDays.length})</h4>${li(p.absentDays,d=>`<li>${niceDate(d)}</li>`)}
-  <h4>Approved leave — ${p.used} of ${R.leave} days used, ${p.unused} remaining</h4>${li(p.leaves,l=>`<li>${niceDate(l.date)} — ${l.type==='FULL'?'Full day':'Half day'}${extra.has(l.date)?' <b class="neg">(beyond allowance)</b>':''}</li>`)}
+  <h4>Approved leave — ${p.used} of ${R.leave} days used, ${p.unused} remaining</h4>${li(p.leaves,l=>`<li>${niceDate(l.date)} — ${l.type==='FULL'?'Full day':'Half day'}${l.long?' (පැය 3කට වඩා පරක්කු වුණා / කලින් ගියා)':''}${extra.has(l.date)?' <b class="neg">(beyond allowance)</b>':''}</li>`)}
   ${bi.type==='JOIN_MONTH'?`<h4>Leave allowance in the joining month</h4><ul><li>Joined ${niceDate(bi.joinDate)}: ${bi.baseLeave} × ${bi.daysLeft} ÷ ${bi.dim} days = ${(bi.baseLeave*bi.daysLeft/bi.dim).toFixed(2)} → rounded down to ${R.leave}</li></ul>`:''}
   <h4>Unused leave bonus</h4><ul><li>${R.leave} − ${p.used} = ${p.unused} day(s) × ${lkr(R.full)} = ${lkr(p.bonus)}</li></ul>
   <h4>Loans / other deductions</h4>${li(p.loans,l=>`<li>${esc(l.id)} · ${niceDate(l.date)} · ${esc(l.reason)} — ${lkr(l.amount)}</li>`)}
