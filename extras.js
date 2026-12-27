@@ -838,7 +838,7 @@ lossBox = function(d){
   if(rec&&(rec.in||rec.type==='ABSENT')) return _lossBoxG(d); if(d.leaveToday==='FULL'||d.today!==localToday()||d.flex) return _lossBoxG(d);
   const now=toMin(nowHM()); if(now<=toMin(R.start)||now>toMin(R.inCut)) return _lossBoxG(d);
   return `<div class="grace-box" id="graceBox"><span id="lossAmt" hidden></span><div class="gr-t">⏳ සහන කාලය · ඉක්මනට check in වෙන්න!</div>
-   <div class="gr-c" id="graceT">${graceLeft(R)}</div><div class="gr-s">${fmt12(R.inCut)} න් පස්සේ පඩි කැපෙනවා${localToday()>=(R.graceFrom||'2027-01-01')?' · '+fmt12(R.start)+' ට පස්සේ ආපු නිසා මේ මාසේ perfect bonus එක නැති වෙනවා':''}</div></div>`;
+   <div class="gr-c" id="graceT">${graceLeft(R)}</div><div class="gr-s">${fmt12(R.inCut)} න් පස්සේ පඩි කැපෙනවා${graceBonusLine(d)}</div></div>`;
 };
 function graceLeft(R){ const n=new Date(), end=toMin(R.inCut)*60, cur=n.getHours()*3600+n.getMinutes()*60+n.getSeconds(), left=Math.max(0,end+59-cur); return String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'); }
 setInterval(()=>{ const el=document.getElementById('graceT'); if(!el) return; const R=(S.d&&S.d.rules)||{}; if(!R.inCut) return; if(toMin(nowHM())>toMin(R.inCut)){ render(); return; } el.textContent=graceLeft(R); },1000);
@@ -854,8 +854,114 @@ doCheckOut = function(cut){ const s=stayActive(); if(!s) return _doOutS(cut);
 const _avDashS = AV.dashboard;
 AV.dashboard = function(){ const d=S.d, h=_avDashS(); if(!d||!d.stayAt) return h; const until=d.stay?d.stay.until:d.stayAt, past=toMin(nowHM())>=toMin(until);
  if(!d.stay && past) return h;
- return injectTop(h, `<div class="card mt stay-adm"><div class="card-h"><h3>🕔 අද වැඩ තියෙනවද?</h3></div>${d.stay
-  ? `<div class="list-item"><div class="grow"><b>අද ${fmt12(d.stay.until)} දක්වා ඉන්න කියලා තියෙන්නේ</b><small>${fmt12(d.stay.at)} ට කිව්වා · ඊට කලින් check out කරන අයට perfect bonus නෑ</small></div>${past?'':`<button class="btn btn-ghost btn-sm" onclick="stayCancel()">Cancel</button>`}</div>`
-  : `<div class="list-item"><div class="grow"><small>වැඩ තියෙන දවසට ඔබන්න. Check in වෙලා ඉන්න හැමෝටම notification එකක් යනවා. අමතර පඩියක් නෑ.</small></div><button class="btn btn-primary btn-sm" onclick="stayLate('${until}')">${fmt12(until)} දක්වා ඉන්න කියන්න</button></div>`}</div>`); };
+ return injectTop(h, d.stay
+  ? `<div class="card mt sh-card sh-on"><div class="sh-top"><span class="sh-ok">✅</span><div class="grow"><h3>අද ${fmt12(d.stay.until)} දක්වා ඉන්න කිව්වා</h3><p>${fmt12(d.stay.at)} ට team එකට කිව්වා · ඊට කලින් check out කරන අයට perfect bonus නෑ</p></div></div>${past?'':`<button class="btn btn-ghost btn-sm sh-cancel" onclick="stayCancel()">Cancel කරන්න</button>`}</div>`
+  : `<div class="card mt sh-card"><h3>🕔 අද ${fmt12(until)} දක්වා ඉන්න කියන්න</h3><p>Button එක තත්පර 1ක් ඔබාගෙන ඉන්න · check in වෙලා ඉන්න හැමෝටම notification එකක් යනවා · අමතර පඩියක් නෑ</p><div class="hold" id="stayHold" onpointerdown="holdStart(event)" onpointerup="holdStop()" onpointerleave="holdStop()" onpointercancel="holdStop()" oncontextmenu="return false"><i></i><span>👆 ඔබාගෙන ඉන්න…</span></div></div>`); };
+let __holdT=null;
+function holdStart(e){ e.preventDefault(); const el=document.getElementById('stayHold'); if(!el||el.classList.contains('done')) return; el.classList.add('on'); try{ navigator.vibrate&&navigator.vibrate(15); }catch(x){}
+ clearTimeout(__holdT); __holdT=setTimeout(async()=>{ el.classList.remove('on'); el.classList.add('done'); el.querySelector('span').textContent='📣 Team එකට කියනවා…'; try{ navigator.vibrate&&navigator.vibrate([30,40,30]); }catch(x){}
+  const r=await run('adm.stayLate',{},'Team එකට කිව්වා ✅'); if(r) go('dashboard'); else { el.classList.remove('done'); el.querySelector('span').textContent='👆 ඔබාගෙන ඉන්න…'; } },1000); }
+function holdStop(){ const el=document.getElementById('stayHold'); if(!el||el.classList.contains('done')) return; clearTimeout(__holdT); el.classList.remove('on'); }
 function stayLate(u){ confirmDlg('අද '+fmt12(u)+' දක්වා ඉන්න කියන්නද?','Check in වෙලා ඉන්න හැමෝටම notification එකක් යනවා. '+fmt12(u)+' ට කලින් check out කරන අයට මේ මාසේ perfect bonus එක නැති වෙනවා.','ඔව්, කියන්න',async()=>{ const r=await run('adm.stayLate',{},'කිව්වා ✅'); if(r) go('dashboard'); }); }
 function stayCancel(){ confirmDlg('අද ඉන්න කිව්ව එක cancel කරන්නද?','Staff ලාට "අද ඉන්න ඕන නෑ" කියලා notification එකක් යනවා.','Cancel කරන්න',async()=>{ const r=await run('adm.stayCancel',{},'Cancel කළා'); if(r) go('dashboard'); },true); }
+
+/* ---------------- 12:00 no-show question (admin) ---------------- */
+function noShowBtns(id,date,pop,pend){ const a=`'${esc(id)}','${esc(date)}'`;
+ if(pend) return `<button class="btn btn-primary btn-sm" onclick="noShowAns(${a},'APPROVE',${pop})">✅ නිවාඩුව approve කරන්න</button><button class="btn btn-red solid btn-sm" onclick="noShowAns(${a},'ABSENT',${pop})">❌ Absent</button>`;
+ return `<button class="btn btn-primary btn-sm" onclick="noShowAns(${a},'FULL',${pop})">🌴 නිවාඩු</button><button class="btn btn-ghost btn-sm" onclick="noShowAns(${a},'HALF',${pop})">🌗 Half day</button><button class="btn btn-red solid btn-sm" onclick="noShowAns(${a},'ABSENT',${pop})">❌ Absent</button>`; }
+async function noShowAns(id,date,choice,pop){ const r=await run('adm.noShow',{empId:id,date:date,choice:choice}, choice==='ABSENT'?'Absent දැම්මා':choice==='APPROVE'?'නිවාඩුව approve කළා ✅':'නිවාඩු දැම්මා ✅');
+ if(pop) ackNotif(false); if(r||pop) { if(S.page==='dashboard') go('dashboard'); } }
+const _avDashN = AV.dashboard;
+AV.dashboard = function(){ const d=S.d, h=_avDashN(), n=(d&&d.noShow)||[]; if(!n.length) return h;
+ return injectTop(h, `<div class="card mt" style="border:2px solid #dc2626"><div class="card-h"><h3>❓ අද තවම ආවේ නෑ — නිවාඩුද? (${n.length})</h3></div>${n.map(x=>`<div class="list-item" style="flex-wrap:wrap;gap:8px"><div class="grow" style="flex:1 1 100%"><b>${esc(x.name)}</b> <small style="display:inline">· Check in නෑ · ${x.pending?`<b style="color:#b45309">${x.pending==='FULL'?'මුළු දවසේ':'Half day'} නිවාඩු request එකක් — තාම approve කරලා නෑ</b>`:'නිවාඩු දාලා නෑ'}</small></div><div class="row" style="gap:6px;flex-wrap:wrap">${noShowBtns(x.id,d.today,false,!!x.pending)}</div></div>`).join('')}</div>`); };
+const _pumpN = pumpNotif;
+pumpNotif = function(){ const n=NQ[0];
+ if(!nqShowing && n && String(n.page||'').indexOf('noshow:')===0 && !document.hidden && S.user && S.user.role==='ADMIN'){
+  const m=document.getElementById('modal'); if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
+  NQ.shift(); nqShowing=n; chime(true); const pr=n.page.split(':'), id=pr[1], date=pr[2], pend=pr[3]==='P';
+  modal(`<div id="nqPop" class="nq"><div class="nq-ic">🕛</div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small class="muted">${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}${NQ.length?' · තව '+NQ.length+' ක් තියෙනවා':''}</small></div>
+  <div class="acts" style="flex-wrap:wrap;gap:8px">${noShowBtns(id,date,true,pend)}<button class="btn btn-ghost btn-sm" onclick="ackNotif(false)">පස්සේ</button></div>`);
+  const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; return; }
+ return _pumpN(); };
+
+/* ---------------- check in on a leave day: ask first ---------------- */
+const SI_MON=['ජනවාරි','පෙබරවාරි','මාර්තු','අප්‍රේල්','මැයි','ජූනි','ජූලි','අගෝස්තු','සැප්තැම්බර්','ඔක්තෝබර්','නොවැම්බර්','දෙසැම්බර්'];
+const siDate = s => s ? SI_MON[+s.slice(5,7)-1]+' '+(+s.slice(8,10)) : '';
+function leaveAsk(type){ return new Promise(res=>{ window.__lvRes=res; const dt=siDate(localToday());
+ const full=type==='FULL';
+ modal(`<div class="nq"><div class="nq-ic">${full?'🌴':'🌗'}</div><h3>${full?'අද ඔයාට නිවාඩු දාලා තියෙන්නේ':'අද ඔයාට half day නිවාඩුවක්'}</h3><p>ඔයා අද (<b>${esc(dt)}</b>) <b>${full?'මුළු දවසේ නිවාඩුවක්':'half day නිවාඩුවක්'}</b> ඉල්ලලා තියෙනවා.${full?' ඒත් දැන් check in වෙනවා.':''}<br><br>${full?'අද නිවාඩු නේද?':'අද මුළු දවසම වැඩ කරනවද?'}</p></div>
+ <div class="acts">${full?`<button class="btn btn-ghost" onclick="closeModal();__lvRes(null)">ඔව්, නිවාඩු</button><button class="btn btn-primary" onclick="closeModal();__lvRes('WORK')">💼 නෑ, අද වැඩ කරනවා</button>`
+  :`<button class="btn btn-ghost" onclick="closeModal();__lvRes('KEEP')">නෑ, half day විතරයි</button><button class="btn btn-primary" onclick="closeModal();__lvRes('WORK')">💼 ඔව්, මුළු දවසම</button>`}</div>`);
+ const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }); }
+function leaveWorkDone(left){ modal(`<div class="nq"><div class="nq-ic">✅</div><h3>හරි! අද වැඩ දවසක් 💪</h3><p>අද නිවාඩුව cancel කළා. අද ඔයා වැඩ කරපු දවසක් විදියට ගණන් වෙනවා.<br><br>🌴 ඔයාගේ නිවාඩු දවසක් ඉතුරු වුණා — <b>මේ මාසේ තව නිවාඩු ${esc(String(left))}ක් තියෙනවා</b>.</p></div><div class="acts"><button class="btn btn-primary" onclick="closeModal()">OK</button></div>`); }
+const _runL = run;
+run = async function(a,d,m){
+ if(a!=='emp.checkIn') return _runL(a,d,m);
+ if(d&&d.leaveAns) return _runL(a,d,m);
+ try{ const pl=PLD[pageKey()]; const r=await api(a,d,false,pl?{action:pl.action,data:pl.data||{}}:null); PC={}; try{ savePC(); }catch(e){} if(m) toast(m,'ok'); return r; }
+ catch(e){
+  if(String(e.code||'').indexOf('LEAVE_ASK_')===0){ const ans=await leaveAsk(e.code.slice(10)); if(!ans) return null;
+   const r=await run(a,Object.assign({},d,{leaveAns:ans}),m); if(r&&r.leaveCancelled) setTimeout(()=>leaveWorkDone(r.leaveLeft),400); return r; }
+  if(e.code==='WFH_ASK') return _runL(a,d,m);
+  if(e.code!=='AUTH') toast(e.message,'err'); return null; } };
+
+/* ---------------- leave request: someone already has approved leave that day ---------------- */
+const _submitLeaveC = submitLeave;
+submitLeave = async function(){ const date=v('lvDate'), reason=v('lvReason'); if(!date||!reason||reason.trim().length<3) return _submitLeaveC();
+ let names=[]; try{ names=(await api('emp.leaveClash',{date:date},true)).approved||[]; }catch(e){}
+ if(!names.length) return _submitLeaveC();
+ window.__clashGo=()=>{ closeModal(); _submitLeaveC(); };
+ modal(`<div class="nq"><div class="nq-ic">👥</div><h3>ඒ දවසට තව කෙනෙක් නිවාඩු</h3><p><b>${esc(siDate(date))}</b> දවසට <b>${names.map(esc).join(', ')}</b> දැනටමත් නිවාඩු අරන් තියෙනවා (approve වෙලා).<br><br>එකම දවසේ දෙන්නෙක් නැති වුණොත් shop එකේ වැඩ ටිකක් අමාරු වෙන්න පුළුවන්. තාමත් මේ දවසටම නිවාඩු ඉල්ලන්නද?</p></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal();const e=document.getElementById('lvDate'); if(e){e.focus(); try{e.showPicker()}catch(x){}}">📅 වෙන දවසක් තෝරන්න</button><button class="btn btn-primary" onclick="__clashGo()">ඔව්, ඉල්ලන්න</button></div>`); };
+
+/* ---------------- team leave ---------------- */
+function teamLine(t){ return `${t.type==='FULL'?'🏖️ මුළු දවසම':'🌗 Half day · '+fmt12(t.from)+' – '+fmt12(t.to)+' වැඩ'} · ${t.paid?'<b style="color:#15803d">පඩි කැපෙන්නේ නෑ</b>':'<b style="color:#b45309">නිවාඩුවෙන් අඩු වෙනවා</b>'}${t.note?' · '+esc(t.note):''}`; }
+function teamView(){ const d=S.d, up=d.rows.filter(t=>t.date>=d.today).reverse(), old=d.rows.filter(t=>t.date<d.today);
+ const row=(t,can)=>`<div class="list-item" style="flex-wrap:wrap;gap:8px"><div class="grow"><b>${esc(niceDate(t.date))}</b><small>${teamLine(t)}</small></div>${can?`<button class="btn btn-ghost btn-sm" onclick="teamCancel('${esc(t.id)}','${esc(t.date)}')">Cancel</button>`:''}</div>`;
+ return `<div class="grid g2" style="align-items:start"><div class="card"><div class="card-h"><h3>🏖️ Team එකටම නිවාඩුවක් දෙන්න</h3></div>
+ <div class="field"><label for="tlDate">දවස</label><input id="tlDate" type="date" class="input" min="${esc(d.today.slice(0,7))}-01"></div>
+ <div class="field"><label>කොච්චරද?</label><div class="row" style="gap:16px;flex-wrap:wrap"><label><input type="radio" name="tlType" value="FULL" checked onchange="teamType()"> මුළු දවසම</label><label><input type="radio" name="tlType" value="HALF" onchange="teamType()"> Half day</label></div></div>
+ <div id="tlTimes" class="grid g2" style="display:none"><div class="field"><label for="tlFrom">වැඩ පටන් ගන්නේ</label><input id="tlFrom" type="time" class="input" value="08:45"></div><div class="field"><label for="tlTo">වැඩ ඉවර වෙන්නේ</label><input id="tlTo" type="time" class="input" value="13:00"></div></div>
+ <div class="field"><label>පඩිය</label><div style="display:flex;flex-direction:column;gap:8px"><label><input type="radio" name="tlPaid" value="1" checked> ✅ පඩි කපන්නේ නැතුව (නිවාඩු දවස් වලිනුත් අඩු වෙන්නේ නෑ)</label><label><input type="radio" name="tlPaid" value="0"> ✂️ පඩි කපලා — එක්කෙනාගේ නිවාඩුවෙන් අඩු වෙනවා (නිවාඩු ඉවර නම් පඩියෙන්)</label></div></div>
+ <div class="field"><label for="tlNote">හේතුව (ඕන නම්)</label><input id="tlNote" class="input" maxlength="120" placeholder="උදා: පෝය දවස"></div>
+ <button class="btn btn-primary btn-block" onclick="teamAdd()">🏖️ Team එකට දෙන්න</button>
+ <div class="hint mt">${ic('info',15)}<span>හැමෝටම notification එකක් යනවා. Perfect bonus එකට බලපාන්නේ නෑ. ISHANI වගේ flexible පඩි ක්‍රමයේ අයට අදාළ නෑ.</span></div></div>
+ <div class="card"><div class="card-h"><h3>ඉස්සරහට එන team නිවාඩු</h3></div>${up.map(t=>row(t,true)).join('')||'<div class="empty">තාම නෑ.</div>'}
+ ${old.length?`<div class="card-h mt"><h3>කලින් දුන්නු</h3></div>${old.map(t=>row(t,false)).join('')}`:''}</div></div>`; }
+function teamType(){ const h=(document.querySelector('input[name=tlType]:checked')||{}).value==='HALF'; const e=document.getElementById('tlTimes'); if(e) e.style.display=h?'':'none'; }
+function teamAdd(){ const date=v('tlDate'), type=(document.querySelector('input[name=tlType]:checked')||{}).value, paid=(document.querySelector('input[name=tlPaid]:checked')||{}).value==='1', from=v('tlFrom'), to=v('tlTo'), note=v('tlNote');
+ if(!date) return toast('දවස තෝරන්න.','err');
+ const o={date,type,paid,from,to,note};
+ confirmDlg('Team එකටම නිවාඩුවක් දෙන්නද?',`<b>${esc(niceDate(date))}</b><br>${teamLine(o)}<br><br>හැමෝටම notification එකක් යනවා.`,'ඔව්, දෙන්න',async()=>{ const r=await run('adm.addTeamLeave',o,'Team නිවාඩුව දැම්මා ✅'); if(r) reload(); }); }
+function teamCancel(id,date){ confirmDlg('Team නිවාඩුව cancel කරන්නද?',`${esc(niceDate(date))} දවස සාමාන්‍ය වැඩ දවසක් වෙනවා. හැමෝටම notification එකක් යනවා.`,'Cancel කරන්න',async()=>{ const r=await run('adm.cancelTeamLeave',{id},'Cancel කළා'); if(r) reload(); },true); }
+const _pagesT = pages;
+pages = function(){ const P=_pagesT(); if(!(S.user && S.user.role==='ADMIN')) return P;
+ const out={}; Object.keys(P).forEach(k=>{ out[k]=P[k]; if(k==='leaves') out.teamleave={t:'Team නිවාඩු',i:'calendar',load:()=>api('adm.teamLeaves'),v:()=>teamView()}; }); if(!out.teamleave) out.teamleave={t:'Team නිවාඩු',i:'calendar',load:()=>api('adm.teamLeaves'),v:()=>teamView()}; return out; };
+// staff: coming team leave on the dashboard
+const _evDashT = EV.dashboard;
+EV.dashboard = function(){ const d=S.d, h=_evDashT(), t=(d&&d.team)||[]; if(!t.length) return h;
+ return injectTop(h, `<div class="note ok mt" style="background:#ecfdf5;border-color:#86efac">🏖️<span><b>Team නිවාඩු</b><br>${t.slice(0,3).map(x=>`${x.date===d.today?'<b>අද</b>':esc(niceDate(x.date))} — ${teamLine(x)}`).join('<br>')}</span></div>`); };
+
+/* ---------------- perfect bonus: 8:50 in, 5:10 out, 2 leave days ---------------- */
+function perfOn(d){ const P=d&&d.perf; return P&&P.applies&&localToday()>=(P.from||'2027-01-01')?P:null; }
+function graceBonusLine(d){ const P=perfOn(d); if(!P) return ''; return toMin(nowHM())<=toMin(P.inBy)
+ ? ` · <b>${fmt12(P.inBy)} ට කලින් check in වුණොත් perfect bonus එක බේරගන්න පුළුවන්!</b>` : ` · ${fmt12(P.inBy)} පහු වුණ නිසා මේ මාසේ perfect bonus එක ලැබෙන්නේ නෑ`; }
+function perfLostIn(r){ const P=(S.d&&S.d.perf)||{}; modal(`<div class="nq"><div class="nq-ic">⚠️</div><h3>අද ${fmt12(r.perfInBy||P.inBy||'08:50')} ට පස්සේ ආවා</h3><p>අද ඔයා check in වුණේ <b>${fmt12(r.in)}</b> ට. Perfect bonus එකට හැම වැඩ දවසකම <b>${fmt12(r.perfInBy||P.inBy||'08:50')} ට කලින්</b> check in වෙන්න ඕන.</p></div><div class="acts"><button class="btn btn-primary" onclick="closeModal()">හරි</button></div>`); }
+const _runP = run;
+run = async function(a,d,m){ const r=await _runP(a,d,m);
+ if(a==='emp.checkIn' && r && r.perfectLost==='IN' && !r.leaveCancelled && !r.__perfShown){ r.__perfShown=true; setTimeout(()=>perfLostIn(r),600); }
+ return r; };
+const _doOutP = doCheckOut;
+doCheckOut = function(cut){ const P=perfOn(S.d), now=nowHM();
+ if(!P || stayActive() || toMin(now)>=toMin(P.outAfter)) return _doOutP(cut);
+ window.__perfOutGo=()=>{ closeModal(); _doOutP(cut); };
+ modal(`<div class="nq"><div class="nq-ic">⏰</div><h3>තව ටිකක් ඉන්න!</h3><p>දැන් වෙලාව <b>${fmt12(now)}</b>. Perfect bonus එකට <b>${fmt12(P.outAfter)} න් පස්සේ</b> check out කරන්න ඕන.<br><br>දැන් check out කළොත් මේ මාසේ perfect bonus එක${P.amount?' (රු. '+bnum(P.amount)+')':''} නැති වෙනවා.</p></div>
+ <div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn btn-primary" onclick="closeModal()">⏳ ${fmt12(P.outAfter)} වෙනකම් ඉන්නවා</button><button class="btn btn-ghost" onclick="__perfOutGo()">ඔව්, check out</button></div>`); };
+const _submitLeaveP = submitLeave;
+submitLeave = async function(){ const date=v('lvDate'), type=(document.querySelector('input[name=lvType]:checked')||{}).value||'FULL', reason=v('lvReason');
+ if(!date||!reason||reason.trim().length<3) return _submitLeaveP();
+ let c=null; try{ c=await api('emp.leaveClash',{date:date,type:type},true); }catch(e){}
+ if(!c||!c.perfOver) return _submitLeaveP();
+ window.__perfLvGo=()=>{ closeModal(); _submitLeaveP(); };
+ modal(`<div class="nq"><div class="nq-ic">🌴</div><h3>මේ මාසේ නිවාඩු ${esc(String(c.maxLeave))}ක් පනිනවා</h3><p>Perfect bonus එකට මාසෙකට නිවාඩු <b>${esc(String(c.maxLeave))}ක් විතරයි</b> ගන්න පුළුවන්. මේ නිවාඩුවත් එක්ක <b>${esc(SI_MON[+c.month.slice(5,7)-1])}</b> මාසේ නිවාඩු <b>${esc(String(c.leaveDays))}ක්</b> වෙනවා.<br><br>ඒ නිසා මේ මාසේ perfect bonus එක ලැබෙන්නේ නෑ. තාමත් ඉල්ලන්නද?</p></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">නෑ, එපා</button><button class="btn btn-primary" onclick="__perfLvGo()">ඔව්, ඉල්ලන්න</button></div>`); };
