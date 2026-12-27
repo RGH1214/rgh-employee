@@ -31,11 +31,17 @@ async function loadPhotoMap(force){
   if(!r.same){ const by={}; Object.keys(r.map||{}).forEach(id=>{ const n=(r.names||{})[id]; if(n) by[n]=r.map[id]; }); PHOTOS=by; store.set('rgh_photos',JSON.stringify({ver:r.ver,byName:by})); if(!typing()) render(); }
  }catch(e){} finally{ photoBusy=false; }
 }
-function squareImage(file,size,maxLen){ return new Promise((ok,bad)=>{ const img=new Image(), url=URL.createObjectURL(file);
- img.onload=()=>{ const c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d'), s=Math.min(img.width,img.height);
-  g.fillStyle='#fff'; g.fillRect(0,0,size,size); g.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,size,size); URL.revokeObjectURL(url);
-  let q=.85, out=c.toDataURL('image/jpeg',q); while(out.length>maxLen && q>.3){ q-=.1; out=c.toDataURL('image/jpeg',q); } out.length>maxLen?bad(new Error('Photo is too large.')):ok(out); };
- img.onerror=()=>bad(new Error('Could not open this photo.')); img.src=url; }); }
+function squareImage(file,size,maxLen){ return new Promise((ok,bad)=>{
+ const draw=(src,w,h)=>{ const c=document.createElement('canvas'); c.width=c.height=size; const g=c.getContext('2d'), s=Math.min(w,h);
+  g.fillStyle='#fff'; g.fillRect(0,0,size,size); g.drawImage(src,(w-s)/2,(h-s)/2,s,s,0,0,size,size);
+  let q=.85, out=c.toDataURL('image/jpeg',q); while(out.length>maxLen && q>.3){ q-=.1; out=c.toDataURL('image/jpeg',q); }
+  if(!/^data:image\/jpeg/.test(out)) return bad(new Error('මේ photo එක open කරන්න බැරි වුණා. වෙන photo එකක් තෝරන්න.'));
+  out.length>maxLen?bad(new Error('Photo එක ලොකු වැඩියි. වෙන photo එකක් තෝරන්න.')):ok(out); };
+ const viaBitmap=()=>{ if(!window.createImageBitmap) return bad(new Error('මේ photo එක open කරන්න බැරි වුණා (HEIC වගේ). Camera එකෙන් අලුත් photo එකක් ගන්න, නැත්නම් වෙන photo එකක් තෝරන්න.'));
+  createImageBitmap(file).then(bm=>draw(bm,bm.width,bm.height)).catch(()=>bad(new Error('මේ photo එක open කරන්න බැරි වුණා (HEIC වගේ). Camera එකෙන් අලුත් photo එකක් ගන්න, නැත්නම් වෙන photo එකක් තෝරන්න.'))); };
+ const img=new Image(), url=URL.createObjectURL(file);
+ img.onload=()=>{ URL.revokeObjectURL(url); try{ draw(img,img.naturalWidth||img.width,img.naturalHeight||img.height); }catch(e){ viaBitmap(); } };
+ img.onerror=()=>{ URL.revokeObjectURL(url); viaBitmap(); }; img.src=url; }); }
 async function pickProfilePhoto(inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
  try{ const data=await squareImage(f,256,58000); const r=await run('profile.photo',{photo:data},'Photo saved 👍'); if(r){ PHOTOS[S.user.name]=data; await loadPhotoMap(true); render(); } }catch(e){ toast(e.message,'err'); } }
 function removeProfilePhoto(){ confirmDlg('Photo එක අයින් කරන්නද?','','අයින් කරන්න',async()=>{ if(await run('profile.photoRemove',{},'Photo removed')){ delete PHOTOS[S.user.name]; await loadPhotoMap(true); render(); } }); }
@@ -734,8 +740,8 @@ loginView = function(){ if(!joinCode()) return _loginViewJ();
  const st=S.joinState;
  if(st==='checking') return `<div class="login" style="overflow:auto;align-items:flex-start;padding-top:20px;padding-bottom:20px"><div class="login-card" style="max-width:460px;width:100%"><div class="spin"></div><p class="muted mt">Link එක බලනවා…</p></div></div>`;
  if(String(st).indexOf('bad:')===0) return `<div class="login" style="overflow:auto;align-items:flex-start;padding-top:20px;padding-bottom:20px"><div class="login-card" style="max-width:460px;width:100%"><div style="font-size:48px">🔗</div><h3 class="mt">Link එක වැඩ කරන්නේ නෑ</h3><p class="muted">${esc(st.slice(4))}</p><button class="btn btn-ghost mt" onclick="joinLeave()">Login පිටුවට යන්න</button></div></div>`;
- return joinView(); };
-function joinLeave(){ try{ sessionStorage.removeItem('rgh_join'); }catch(e){} S.joinState=null; render(); }
+ setTimeout(joinRestore,0); return joinView(); };
+function joinLeave(){ try{ sessionStorage.removeItem('rgh_join'); sessionStorage.removeItem('rgh_join_draft'); }catch(e){} S.joinState=null; render(); }
 const jf = (id,label,attrs,ph) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="input" ${attrs||''} placeholder="${ph||''}"></div>`;
 function joinView(){ return `<div class="login" style="overflow:auto;align-items:flex-start;padding-top:20px;padding-bottom:20px"><div class="login-card" style="max-width:520px;width:100%">
  <div class="center"><img src="icons/icon-192.png" alt="" style="width:64px;height:64px;border-radius:16px"><h2 style="margin:10px 0 4px">R.G.H Online Shop</h2><p class="muted">අලුත් staff register වීම · ඔබේ විස්තර පුරවන්න</p></div>
@@ -752,8 +758,20 @@ function joinView(){ return `<div class="login" style="overflow:auto;align-items
  <div id="pwRules" class="pw-rules">${pwRulesHTML()}</div>
  <button class="btn btn-primary btn-block mt" onclick="joinSubmit()">${ic('check',18)} Register වෙන්න</button>
  <p class="muted center" style="font-size:12.5px;margin-top:10px">මේ phone එකෙන් තමයි ඔබ app එකට login වෙන්නේ.</p></div></div>`; }
-async function joinPickPhoto(inp){ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
- try{ S.joinPhoto=await squareImage(f,256,58000); const b=document.getElementById('jPhotoBox'); if(b) b.innerHTML=`<img src="${S.joinPhoto}" style="width:100%;height:100%;object-fit:cover">`; }catch(e){ toast(e.message,'err'); } }
+async function joinPickPhoto(inp){ const f=inp.files&&inp.files[0]; if(!f) return;
+ const b=document.getElementById('jPhotoBox'); if(b) b.innerHTML='<div class="spin" style="width:28px;height:28px"></div>';
+ try{ S.joinPhoto=await squareImage(f,256,58000); joinSave(); if(b) b.innerHTML=`<img src="${S.joinPhoto}" style="width:100%;height:100%;object-fit:cover">`; const l=b&&b.parentNode.querySelector('.link'); if(l) l.textContent='✅ Photo එක හරි — වෙනස් කරන්න ඔබන්න'; }
+ catch(e){ if(b) b.innerHTML=S.joinPhoto?`<img src="${S.joinPhoto}" style="width:100%;height:100%;object-fit:cover">`:'<span style="font-size:34px">📷</span>'; toast(e.message,'err'); }
+ inp.value=''; }
+/* keep what was typed (and the photo) if the phone reloads the page while the camera / gallery is open */
+const J_FIELDS=['jName','jPhone','jNIC','jBday','jAddr','jEmN','jEmP'];
+function joinSave(){ try{ const o={photo:S.joinPhoto||''}; J_FIELDS.forEach(k=>{ const e=document.getElementById(k); if(e) o[k]=e.value; }); sessionStorage.setItem('rgh_join_draft',JSON.stringify(o)); }catch(e){} }
+function joinRestore(){ try{ const o=JSON.parse(sessionStorage.getItem('rgh_join_draft')||'null'); if(!o) return; J_FIELDS.forEach(k=>{ const e=document.getElementById(k); if(e && !e.value && o[k]) e.value=o[k]; });
+ if(!S.joinPhoto && o.photo){ S.joinPhoto=o.photo; const b=document.getElementById('jPhotoBox'); if(b) b.innerHTML=`<img src="${S.joinPhoto}" style="width:100%;height:100%;object-fit:cover">`; } }catch(e){} }
+document.addEventListener('input',e=>{ if(e.target && J_FIELDS.indexOf(e.target.id)>=0) joinSave(); });
+// never reload the page by itself while someone is filling the register form
+const _typingJ = typing;
+typing = function(){ return (!S.user && !!joinCode()) || _typingJ(); };
 async function joinSubmit(){
  const n1=(v('pw1')||'').trim(), n2=(v('pw2')||'').trim(), bad=pwChecks().find(c=>!c[0]);
  if(!S.joinPhoto) return toast('Profile photo එකක් තෝරන්න.','err');
@@ -761,7 +779,7 @@ async function joinSubmit(){
  if(n1!==n2) return toast('Password දෙක එක වගේ නෑ. ආයේ type කරන්න.','err');
  const data={code:joinCode(),name:(v('jName')||'').trim(),phone:v('jPhone'),nic:v('jNIC'),birthday:v('jBday'),address:v('jAddr'),emName:v('jEmN'),emPhone:v('jEmP'),password:n1,photo:S.joinPhoto,device:devId(),ua:navigator.userAgent.slice(0,200)};
  try{ const r=await api('join.submit',data);
-  try{ sessionStorage.removeItem('rgh_join'); }catch(e){} S.joinPhoto=''; S.joinState=null;
+  try{ sessionStorage.removeItem('rgh_join'); sessionStorage.removeItem('rgh_join_draft'); }catch(e){} S.joinPhoto=''; S.joinState=null;
   saveSession(r.token,r.user); S.page='dashboard'; S.counts={leaves:0,att:0}; render(); toast('ආයුබෝවන් '+r.user.name+'! Register වුණා 🎉','ok'); loadPage(); startSync(); setTimeout(()=>enablePush(true),1500);
  }catch(e){ toast(e.message,'err'); if(e.code==='INVITE'){ S.joinState='bad:'+e.message; render(); } } }
 const _handleJ = handlePageCode;
