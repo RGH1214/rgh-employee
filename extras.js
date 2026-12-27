@@ -884,21 +884,33 @@ function stayLate(u){ confirmDlg('අද '+fmt12(u)+' දක්වා ඉන්�
 function stayCancel(){ confirmDlg('අද ඉන්න කිව්ව එක cancel කරන්නද?','Staff ලාට "අද ඉන්න ඕන නෑ" කියලා notification එකක් යනවා.','Cancel කරන්න',async()=>{ const r=await run('adm.stayCancel',{},'Cancel කළා'); if(r) go('dashboard'); },true); }
 
 /* ---------------- 12:00 no-show question (admin) ---------------- */
-function noShowBtns(id,date,pop,pend){ const a=`'${esc(id)}','${esc(date)}'`;
- if(pend) return `<button class="btn btn-primary btn-sm" onclick="noShowAns(${a},'APPROVE',${pop})">✅ නිවාඩුව approve කරන්න</button><button class="btn btn-red solid btn-sm" onclick="noShowAns(${a},'ABSENT',${pop})">❌ Absent</button>`;
- return `<button class="btn btn-primary btn-sm" onclick="noShowAns(${a},'FULL',${pop})">🌴 නිවාඩු</button><button class="btn btn-ghost btn-sm" onclick="noShowAns(${a},'HALF',${pop})">🌗 Half day</button><button class="btn btn-red solid btn-sm" onclick="noShowAns(${a},'ABSENT',${pop})">❌ Absent</button>`; }
-async function noShowAns(id,date,choice,pop){ const r=await run('adm.noShow',{empId:id,date:date,choice:choice}, choice==='ABSENT'?'Absent දැම්මා':choice==='APPROVE'?'නිවාඩුව approve කළා ✅':'නිවාඩු දැම්මා ✅');
- if(pop) ackNotif(false); if(r||pop) { if(S.page==='dashboard') go('dashboard'); } }
+function noShowBtns(id,date,pop,pend,left,name){ const a=`'${esc(id)}','${esc(date)}',${pop},${left==null?'null':Number(left)},'${esc(name||'')}'`;
+ if(pend) return `<button class="btn btn-primary btn-sm" onclick="noShowAsk('APPROVE',${a},'${esc(pend)}')">✅ නිවාඩුව approve කරන්න</button><button class="btn btn-ghost btn-sm" onclick="noShowAsk('WORKED',${a})">💼 දවසම වැඩ</button>`;
+ return `<button class="btn btn-primary btn-sm" onclick="noShowAsk('FULL',${a})">🌴 නිවාඩු</button><button class="btn btn-ghost btn-sm" onclick="noShowAsk('HALF',${a})">🌗 Half day</button><button class="btn btn-green btn-sm" onclick="noShowAsk('WORKED',${a})">💼 දවසම වැඩ</button>`; }
+// every choice asks the admin to confirm first, and says what will happen to the salary
+function noShowAsk(choice,id,date,pop,left,name,pendType){ const ns=((S.d&&S.d.noShow)||[]).find(x=>x.id===id)||{}; if(left==null&&ns.left!=null) left=ns.left; if(!pendType&&ns.pending) pendType=ns.pending; name=name||ns.name;
+ const who=name||'මෙයා', t=choice==='APPROVE'?pendType:choice, need=t==='FULL'?1:0.5, L=left==null?null:Number(left);
+ let title, body, ok;
+ if(choice==='WORKED'){ title=`${who} අද දවසම වැඩ කළාද?`; body=`අද දවස <b>සම්පූර්ණ වැඩ දවසක්</b> විදියට දානවා. පඩි කැපෙන්නේ නෑ, නිවාඩු වලින් අඩු වෙන්නේ නෑ.${pendType?'<br>එයාගේ නිවාඩු request එක reject වෙනවා.':''}`; ok='💼 ඔව්, දවසම වැඩ'; }
+ else { const word=t==='FULL'?'මුළු දවසේ නිවාඩුවක්':'half day නිවාඩුවක්';
+  const money = L==null?'' : L>=need ? `<br><br>🌴 එයාට මේ මාසේ නිවාඩු <b>${L}ක්</b> ඉතුරුයි — <b>නිවාඩුවෙන් අඩු වෙනවා</b>, පඩි කැපෙන්නේ නෑ.`
+   : (t==='FULL'&&L<=0) ? `<br><br>⚠️ එයාට මේ මාසේ පඩි සහිත නිවාඩු <b>ඉවරයි</b> — <b>Absent</b> විදියට mark වෙලා <b>පඩියෙන් කැපෙනවා</b>.`
+   : `<br><br>⚠️ එයාට ඉතුරු නිවාඩු <b>${L}යි</b> — ඉතුරු කොටස <b>පඩියෙන් කැපෙනවා</b>.`;
+  title=`${who} අද නිවාඩුද?`; body=`අද දවස ${word} විදියට දානවා.${money}`; ok=choice==='APPROVE'?'✅ ඔව්, approve කරන්න':'ඔව්, හරි'; }
+ confirmDlg(title, body, ok, ()=>noShowAns(id,date,choice,pop)); }
+async function noShowAns(id,date,choice,pop){ const r=await run('adm.noShow',{empId:id,date:date,choice:choice});
+ if(r) toast(r.mode==='WORKED'?'දවසම වැඩ කියලා දැම්මා 💼':r.mode==='ABSENT'?'නිවාඩු ඉවර නිසා Absent වුණා':'නිවාඩු දැම්මා 🌴','ok');
+ if(pop&&nqShowing) ackNotif(false); if(S.page==='dashboard') go('dashboard'); }
 const _avDashN = AV.dashboard;
 AV.dashboard = function(){ const d=S.d, h=_avDashN(), n=(d&&d.noShow)||[]; if(!n.length) return h;
- return injectTop(h, `<div class="card mt" style="border:2px solid #dc2626"><div class="card-h"><h3>❓ අද තවම ආවේ නෑ — නිවාඩුද? (${n.length})</h3></div>${n.map(x=>`<div class="list-item" style="flex-wrap:wrap;gap:8px"><div class="grow" style="flex:1 1 100%"><b>${esc(x.name)}</b> <small style="display:inline">· Check in නෑ · ${x.pending?`<b style="color:#b45309">${x.pending==='FULL'?'මුළු දවසේ':'Half day'} නිවාඩු request එකක් — තාම approve කරලා නෑ</b>`:'නිවාඩු දාලා නෑ'}</small></div><div class="row" style="gap:6px;flex-wrap:wrap">${noShowBtns(x.id,d.today,false,!!x.pending)}</div></div>`).join('')}</div>`); };
+ return injectTop(h, `<div class="card mt" style="border:2px solid #dc2626"><div class="card-h"><h3>❓ අද තවම ආවේ නෑ — නිවාඩුද? (${n.length})</h3></div>${n.map(x=>`<div class="list-item" style="flex-wrap:wrap;gap:8px"><div class="grow" style="flex:1 1 100%"><b>${esc(x.name)}</b> <small style="display:inline">· Check in නෑ · ${x.pending?`<b style="color:#b45309">${x.pending==='FULL'?'මුළු දවසේ':'Half day'} නිවාඩු request එකක් — තාම approve කරලා නෑ</b>`:'නිවාඩු දාලා නෑ'}</small></div><div class="row" style="gap:6px;flex-wrap:wrap">${noShowBtns(x.id,d.today,false,x.pending||'',x.left,x.name)}</div></div>`).join('')}</div>`); };
 const _pumpN = pumpNotif;
 pumpNotif = function(){ const n=NQ[0];
  if(!nqShowing && n && String(n.page||'').indexOf('noshow:')===0 && !document.hidden && S.user && S.user.role==='ADMIN'){
   const m=document.getElementById('modal'); if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
   NQ.shift(); nqShowing=n; chime(true); const pr=n.page.split(':'), id=pr[1], date=pr[2], pend=pr[3]==='P';
   modal(`<div id="nqPop" class="nq"><div class="nq-ic">🕛</div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small class="muted">${new Date(n.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}${NQ.length?' · තව '+NQ.length+' ක් තියෙනවා':''}</small></div>
-  <div class="acts" style="flex-wrap:wrap;gap:8px">${noShowBtns(id,date,true,pend)}<button class="btn btn-ghost btn-sm" onclick="ackNotif(false)">පස්සේ</button></div>`);
+  <div class="acts" style="flex-wrap:wrap;gap:8px">${noShowBtns(id,date,true,pend?(String(n.body).indexOf('Half day')>=0?'HALF':'FULL'):'',null,String(n.title).replace(/^❓\s*/,'').replace(/ තවම ආවේ නෑ$/,''))}<button class="btn btn-ghost btn-sm" onclick="ackNotif(false)">පස්සේ</button></div>`);
   const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; return; }
  return _pumpN(); };
 
