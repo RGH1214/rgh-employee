@@ -592,13 +592,14 @@ async function doReopen(empId,ym){ if(await run('adm.reopen',{empId,ym,reason:v(
 function editEmp(id){
  const d=S.d, e=id?d.rows.find(x=>x.id===id):null, prob=lkr(d.probationSalary), months=d.probationMonths;
  const optSel=(cur)=>`<input id="eReg" type="number" min="1" step="1" class="input" inputmode="numeric" value="${Number(cur)||''}" placeholder="LKR">`;
+ const probSel=(cur)=>`<input id="eProb" type="number" min="1" step="1" class="input" inputmode="numeric" value="${Number(cur)||''}" placeholder="LKR">`;
  let salaryField;
  if(!e) salaryField=`<div class="field"><label for="eJoin">Join date</label><input id="eJoin" type="date" class="input" value="${d.today}"></div>
-  <div class="field"><label>Basic salary — first ${months} months</label><div class="input" style="background:#f8fafc"><b>${prob}</b></div></div>
+  <div class="field"><label for="eProb">Basic salary — first ${months} months</label>${probSel(d.probationSalary)}</div>
   <div class="field"><label for="eReg">Basic salary after ${months} months</label>${optSel(d.options[0])}</div>
   <div class="note">${ic('info',18)}<span>Joined on the 1st → that month is month 1. Joined later in the month → that month is paid ${prob} ÷ days in month × days worked or on approved leave, and the ${months} months start from the next month.</span></div>`;
- else if(e.joinDate) salaryField=`<div class="kv"><span>Joined</span><b>${niceDate(e.joinDate)}</b></div><div class="kv"><span>First ${months} months</span><b>${lkr(e.probationSalary)}</b></div>
-  <div class="field mt"><label for="eReg">Basic salary after probation${e.probationEnd?' (from '+ymLabel(nextYMc(e.probationEnd))+')':''}</label>${optSel(e.regularSalary)}</div>`;
+ else if(e.joinDate) salaryField=`<div class="kv"><span>Joined</span><b>${niceDate(e.joinDate)}</b></div><div class="field mt"><label for="eProb">Basic salary — first ${months} months</label>${probSel(e.probationSalary)}</div>
+  <div class="field"><label for="eReg">Basic salary after probation${e.probationEnd?' (from '+ymLabel(nextYMc(e.probationEnd))+')':''}</label>${optSel(e.regularSalary)}</div>`;
  else salaryField=`<div class="field"><label for="eSal">Basic salary (LKR)</label><input id="eSal" type="number" min="1" step="1" class="input" value="${e.salary}" inputmode="numeric"></div>`;
  modal(`<h3>${e?'Edit employee':'Add employee'}</h3>
  <div class="field mt"><label for="eName">Name (also the username)</label><input id="eName" class="input" value="${e?esc(e.name):''}" ${e?'disabled':''} style="text-transform:uppercase" maxlength="30"></div>
