@@ -164,7 +164,7 @@ function delNotice(id){ confirmDlg('Notice එක අයින් කරන්�
 function tasksView(){ const d=S.d, admin=S.user.role==='ADMIN';
  if(!admin){ const done=d.rows.filter(x=>x.done).length;
   return `<div class="card"><div class="card-h"><h3>✅ අද වැඩ — ${niceDate(d.date)}</h3><b>${done} / ${d.rows.length}</b></div>
-  ${d.rows.length?d.rows.map(k=>`<label class="task ${k.done?'done':''}"><input type="checkbox" ${k.done?'checked':''} onchange="tickTask('${esc(k.id)}',this.checked)"><span class="grow"><b>${esc(k.title)}</b><small>${k.repeat==='DAILY'?'හැමදාම':'අද විතරයි'}${k.done&&k.doneAt?' · '+esc(k.doneAt.slice(11,16)):''}</small></span></label>`).join(''):'<div class="empty">අද වැඩ list එකක් නෑ 🎉</div>'}
+  ${d.rows.length?d.rows.map(k=>`<label class="task ${k.done?'done':''}"><input type="checkbox" ${k.done?'checked':''} ${k.by?'disabled':''} onchange="tickTask('${esc(k.id)}',this.checked)"><span class="grow"><b>${esc(k.title)}</b><small>${k.repeat==='DAILY'?'හැමදාම':'අද විතරයි'}${k.done&&k.doneAt?' · '+esc(k.doneAt.slice(11,16)):''}${k.by?' · ✅ '+esc(k.by)+' කළා':''}</small></span></label>`).join(''):'<div class="empty">අද වැඩ list එකක් නෑ 🎉</div>'}
   ${d.rows.length&&done===d.rows.length?'<div class="note ok mt">🎉 අද වැඩ ඔක්කොම ඉවරයි! නියමයි!</div>':''}</div>`; }
  return `<div class="grid g2" style="align-items:start"><div class="card"><h3 style="margin-bottom:10px">➕ අලුත් වැඩක්</h3>
  <div class="field"><label for="tkT">වැඩේ</label><input id="tkT" class="input" maxlength="120" placeholder="e.g. Return parcels check කරන්න"></div>
@@ -424,7 +424,7 @@ startSync = function(){ _startSync2(); setTimeout(popUnread,2500); };
 /* ---------------- employee dashboard: today's tasks + leave decisions ---------------- */
 function dashTasks(list){ if(!list||!list.length) return ''; const done=list.filter(x=>x.done).length;
  return `<div class="card mt"><div class="card-h"><h3>✅ අද වැඩ</h3><b>${done} / ${list.length}</b></div>
- ${list.map(k=>`<label class="task ${k.done?'done':''}"><input type="checkbox" ${k.done?'checked':''} onchange="tickTask('${esc(k.id)}',this.checked)"><span class="grow"><b>${esc(k.title)}</b><small>${k.emp==='ALL'?'හැමෝටම':'ඔබට'} · ${k.repeat==='DAILY'?'හැමදාම':'අද විතරයි'}</small></span></label>`).join('')}
+ ${list.map(k=>`<label class="task ${k.done?'done':''}"><input type="checkbox" ${k.done?'checked':''} ${k.by?'disabled':''} onchange="tickTask('${esc(k.id)}',this.checked)"><span class="grow"><b>${esc(k.title)}</b><small>${k.emp==='ALL'?'හැමෝටම':'ඔබට'} · ${k.repeat==='DAILY'?'හැමදාම':'අද විතරයි'}</small></span></label>`).join('')}
  ${done===list.length?'<div class="note ok mt">🎉 අද වැඩ ඔක්කොම ඉවරයි!</div>':''}</div>`; }
 function dashLeave(list){ if(!list||!list.length) return '';
  return `<div class="card mt"><div class="card-h"><h3>📅 ඔබේ නිවාඩු ඉල්ලීම්</h3><button class="btn btn-ghost btn-sm" onclick="go('history')">All →</button></div>
@@ -1046,7 +1046,7 @@ async function showTaskAsk(n){ let d; try{ d=await api('tasks',{},true); }catch(
  <div class="acts"><button class="btn btn-ghost btn-sm" onclick="ackNotif(false)">පස්සේ</button></div>`);
  const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }
 async function answerTask(id,yes){ const r=await run(yes?'task.done':'task.notDone',yes?{id,done:true}:{id}); if(!r) return;
- const el=document.getElementById('tka_'+id); if(el) el.remove(); toast(yes?'නියමයි! ✅':'හරි, admin ට කිව්වා','ok');
+ const el=document.getElementById('tka_'+id); if(el) el.remove(); toast(yes||r.done?'නියමයි! ✅':'හරි, admin ට කිව්වා','ok');
  const box=document.getElementById('tkAsk'); if(box && !box.children.length){ ackNotif(false); if(S.page==='tasks'||S.page==='dashboard') reload(); } }
 function repSec(icon,title,list,fmt,color){ if(!list.length) return ''; return `<h4 style="margin:12px 0 4px;color:${color||'#1e293b'}">${icon} ${title} (${list.length})</h4>`+list.map(x=>`<div class="list-item" style="padding:6px 0">${avatar(x.name)}<div class="grow"><b>${esc(x.name)}</b>${fmt?`<small>${fmt(x)}</small>`:''}</div></div>`).join(''); }
 function reportHTML(r){ const t=r.tasks||[], tok=t.filter(x=>x.st==='done').length;
@@ -1075,18 +1075,19 @@ pumpNotif = function(){ const n=NQ[0];
   if(String(n.title).indexOf(TK_ASK)===0 && S.user.role!=='ADMIN') showTaskAsk(n); else if(S.user.role==='ADMIN') showTaskSum(n); else ackNotif(false);
   return; }
  return _pumpTK(); };
-function taskBarsHTML(list){ const by={}; list.forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); });
- return Object.keys(by).map(n=>{ const L=by[n], ok=L.filter(x=>x.st==='done').length, all=ok===L.length;
+function sharedTasksHTML(list){ return list.filter(x=>x.empId==='ALL').map(x=>`<div class="list-item" style="padding:8px 0"><div class="grow"><b>${x.st==='done'?'✅':x.st==='no'?'❌':'⏳'} ${esc(x.title)}</b><small>හැමෝටම${x.by?' · '+esc(x.by)+' කළා '+esc(x.at):''}</small></div></div>`).join(''); }
+function taskBarsHTML(all){ const by={}, list=all.filter(x=>x.empId!=='ALL'); list.forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); });
+ return sharedTasksHTML(all)+Object.keys(by).map(n=>{ const L=by[n], ok=L.filter(x=>x.st==='done').length, all=ok===L.length;
   return `<div class="list-item" style="align-items:flex-start;padding:9px 0">${avatar(n)}<div class="grow"><div style="display:flex;justify-content:space-between"><b>${esc(n)}</b><small>${ok}/${L.length}</small></div>
    <div style="height:9px;background:#eef2f7;border-radius:9px;margin:6px 0;overflow:hidden"><div style="height:100%;width:${Math.round(100*ok/L.length)}%;background:${all?'#16a34a':'#f59e0b'}"></div></div>
    ${L.filter(x=>x.st!=='done').map(x=>`<span style="display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:20px;margin:2px;background:${x.st==='no'?'#fee2e2':'#fef3c7'};color:${x.st==='no'?'#b91c1c':'#b45309'}">${x.st==='no'?'❌':'⏳'} ${esc(x.title)}</span>`).join('')}</div></div>`; }).join(''); }
 function toggleTaskMore(){ S.tkMore=!S.tkMore; render(); }
 const _avDashTK = AV.dashboard;
 AV.dashboard = function(){ const d=S.d, h=_avDashTK(), list=(d&&d.tasksToday)||[]; if(!list.length) return h;
- const by={}; list.forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); }); const ok=list.filter(x=>x.st==='done').length;
+ const by={}; list.filter(x=>x.empId!=='ALL').forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); }); const ok=list.filter(x=>x.st==='done').length;
  const chips=Object.keys(by).map(n=>{ const all=by[n].every(x=>x.st==='done'); return `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:20px;margin:3px;font-size:13px;font-weight:600;background:${all?'#dcfce7':'#fee2e2'};color:${all?'#15803d':'#b91c1c'}">${all?'✅':'❌'} ${esc(n)}</span>`; }).join('');
  return injectTop(h, `<div class="card mt"><div class="card-h"><h3>📋 අද Daily tasks — ${ok} / ${list.length} ඉවරයි</h3><button class="btn btn-ghost btn-sm" onclick="toggleTaskMore()">${S.tkMore?'අඩුවෙන් ↑':'More ↓'}</button></div>
-  ${S.tkMore?taskBarsHTML(list):`<div>${chips}</div><small class="muted">✅ ඔක්කොම කළා · ❌ තාම ඉවර නෑ</small>`}</div>`); };
+  ${S.tkMore?taskBarsHTML(list):`${sharedTasksHTML(list)}<div>${chips}</div><small class="muted">✅ ඔක්කොම කළා · ❌ තාම ඉවර නෑ</small>`}</div>`); };
 const _tasksViewNo = tasksView;
 tasksView = function(){ let h=_tasksViewNo(); const d=S.d; if(S.user.role==='ADMIN'||!d||!d.rows) return h;
  d.rows.filter(k=>k.no&&!k.done).forEach(k=>{ const t='<b>'+esc(k.title)+'</b><small>'; h=h.replace(t,t+'<span style="color:#b91c1c">❌ කළේ නෑ කිව්වා</span> · '); }); return h; };
