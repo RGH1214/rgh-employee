@@ -390,6 +390,7 @@ const EV = {
   return `<div class="grid g2"><div class="card"><h3 style="margin-bottom:14px">New Leave Request</h3>
   <div class="field"><label for="lvDate">Leave date</label><input type="date" id="lvDate" class="input" min="${d.today}" value="${S.leavePrefill||''}" onchange="clashCheck()"></div>
   <div class="field"><label>Leave type</label><div class="seg"><label><input type="radio" name="lvType" value="FULL" checked><span>Full Day (1)</span></label><label><input type="radio" name="lvType" value="HALF"><span>Half Day (0.5)</span></label></div></div>
+  <div class="field" id="lvPartBox" style="display:none"><label>Half day — උදේද හවසද?</label><div class="seg"><label><input type="radio" name="lvPart" value="AM"><span>🌅 උදේ</span></label><label><input type="radio" name="lvPart" value="PM"><span>🌇 හවස</span></label></div></div>
   <div class="field"><label for="lvReason">Reason</label><textarea id="lvReason" class="input" maxlength="300" placeholder="Why do you need leave?"></textarea></div>
   <div id="clash"></div>
   <button class="btn btn-primary btn-block mt" onclick="submitLeave()">${ic('check',18)} Submit Request</button></div>
@@ -397,7 +398,7 @@ const EV = {
  history(){ const d=S.d;
   return `<div class="card"><div class="card-h"><h3>My Leave Requests</h3><button class="btn btn-primary btn-sm" onclick="go('leave')">${ic('plus',16)} New request</button></div>
   ${d.rows.length?`<div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Date</th><th>Type</th><th>Reason</th><th>Status</th></tr></thead><tbody>
-  ${d.rows.map(l=>`<tr><td data-l="Date"><b>${niceDate(l.date)}</b></td><td data-l="Type">${l.type==='FULL'?'Full Day':'Half Day'}</td><td data-l="Reason">${esc(l.reason)}</td><td data-l="Status">${chip(l.status)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No leave requests yet.</div>'}</div>
+  ${d.rows.map(l=>`<tr><td data-l="Date"><b>${niceDate(l.date)}</b></td><td data-l="Type">${l.type==='FULL'?'Full Day':'Half Day'+partLbl(l.part)}</td><td data-l="Reason">${esc(l.reason)}</td><td data-l="Status">${chip(l.status)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No leave requests yet.</div>'}</div>
   <div class="mt">${leaveCard(d.balance,d.rules)}</div>`; },
  salary(){ const p=S.d;
   return `<div class="card"><div class="card-h"><div><h3>My Salary — ${ymLabel(p.ym)}</h3><div class="row" style="margin-top:6px">${chip(p.status)}${p.status!=='FINALIZED'?'<span class="muted" style="font-size:12.5px">Estimate — not final yet</span>':''}</div></div>
@@ -420,9 +421,12 @@ function passwordView(){ const must=S.user.mustChange;
  ${must?`<button class="btn btn-ghost btn-block mt" onclick="logout()">${ic('logout',18)} Logout</button>`:''}</div>`; }
 async function clashCheck(){ const d=v('lvDate'), box=document.getElementById('clash'); if(!box) return; box.innerHTML=''; if(!d) return;
  try{ const r=await api('emp.leaveClash',{date:d}); if(r.names.length) box.innerHTML=`<div class="note warn">${ic('alert',18)}<span><b>Heads up:</b> ${r.names.map(esc).join(', ')} already ${r.names.length>1?'have':'has'} a leave request on this date. You can still submit — the admin will decide.</span></div>`; }catch(e){} }
-function submitLeave(){ const date=v('lvDate'), type=(document.querySelector('input[name=lvType]:checked')||{}).value, reason=v('lvReason');
- if(!date) return toast('Please choose a date.','err'); if(!reason||reason.trim().length<3) return toast('Please enter a reason.','err');
- confirmDlg('Submit leave request?',`${niceDate(date)} · ${type==='FULL'?'Full Day':'Half Day'}`,'Submit',async()=>{ const r=await run('emp.requestLeave',{date,type,reason},'Leave request submitted'); if(r) go('history'); }); }
+function lvPart(){ return (document.querySelector('input[name=lvPart]:checked')||{}).value||''; }
+const partLbl = p => p==='AM'?' (උදේ)':p==='PM'?' (හවස)':'';
+function submitLeave(){ const date=v('lvDate'), type=(document.querySelector('input[name=lvType]:checked')||{}).value, reason=v('lvReason'), part=type==='HALF'?lvPart():'';
+ if(!date) return toast('Please choose a date.','err'); if(type==='HALF'&&!part) return toast('Half day: උදේද හවසද කියලා තෝරන්න.','err'); if(!reason||reason.trim().length<3) return toast('Please enter a reason.','err');
+ confirmDlg('Submit leave request?',`${niceDate(date)} · ${type==='FULL'?'Full Day':'Half Day'+partLbl(part)}`,'Submit',async()=>{ const r=await run('emp.requestLeave',{date,type,reason,part},'Leave request submitted'); if(r) go('history'); }); }
+document.addEventListener('change',e=>{ if(e.target&&e.target.name==='lvType'){ const b=document.getElementById('lvPartBox'); if(b) b.style.display=e.target.value==='HALF'?'':'none'; } });
 async function changePw(){ const cur=v('pw0'), n1=v('pw1'), n2=v('pw2');
  if(n1!==n2) return toast('New passwords do not match.','err');
  if(n1.length<8||!/[A-Za-z]/.test(n1)||!/\d/.test(n1)) return toast('New password: at least 8 characters, with letters and numbers.','err');
@@ -431,7 +435,7 @@ async function changePw(){ const cur=v('pw0'), n1=v('pw1'), n2=v('pw2');
 
 /* ================= ADMIN VIEWS ================= */
 function leaveItem(l){
- return `<div class="list-item" style="align-items:flex-start">${avatar(l.name)}<div class="grow"><b>${esc(l.name)}</b> <span class="muted" style="font-size:13px">· ${niceDate(l.date)} · ${l.type==='FULL'?'Full Day':'Half Day'}</span>
+ return `<div class="list-item" style="align-items:flex-start">${avatar(l.name)}<div class="grow"><b>${esc(l.name)}</b> <span class="muted" style="font-size:13px">· ${niceDate(l.date)} · ${l.type==='FULL'?'Full Day':'Half Day'+partLbl(l.part)}</span>
  <small>${esc(l.reason)}</small>${l.clash&&l.clash.length?`<div class="chip c-amber" style="margin-top:6px">${ic('alert',13)} Same date: ${l.clash.map(esc).join(', ')}</div>`:''}
  ${l.status==='PENDING'?`<div class="row" style="margin-top:8px;gap:6px"><button class="btn btn-green btn-sm" onclick="decide('${esc(l.id)}','APPROVED','${esc(l.name)}','${l.date}','${l.type}')">${ic('check',15)} Approve</button><button class="btn btn-red btn-sm" onclick="decide('${esc(l.id)}','REJECTED','${esc(l.name)}','${l.date}','${l.type}')">${ic('x',15)} Reject</button></div>`
  :`<small>${l.decidedBy?'By '+esc(l.decidedBy)+' · '+esc(l.decidedAt):''}</small>`}</div>${l.status!=='PENDING'?chip(l.status):''}</div>`;
@@ -462,8 +466,8 @@ const AV = {
    <div class="card"><div class="card-h"><h3>Salary Overview — ${ymLabel(d.ym)}</h3><button class="btn btn-ghost btn-sm" onclick="S.salYM='${d.ym}';go('salary')">Open →</button></div>
     ${d.overview.map(p=>`<div class="kv"><span>${esc(p.name)} ${p.status==='FINALIZED'?chip('FINALIZED'):''}</span><b>${lkr(p.payable)}</b></div>`).join('')}
     <div class="hint">${ic('info',15)}<span>Estimates until each salary is finalized.</span></div></div>
-   <div class="card"><div class="card-h"><h3>Recent Activity</h3></div>
-    ${d.activity.map(a=>`<div class="list-item"><div class="bub c-slate" style="width:34px;height:34px">${ic('activity',16)}</div><div class="grow"><b style="font-size:14px">${esc(a.action.replace(/_/g,' '))}${a.details?' · '+esc(a.details):''}</b><small>${esc(a.who)} · ${esc(a.t)}</small></div></div>`).join('')||'<div class="empty">No activity yet.</div>'}</div>
+   <div class="card"><div class="card-h"><h3>Recent Activity</h3><button class="btn btn-ghost btn-sm" onclick="S.actOpen=!S.actOpen;render()">${S.actOpen?'Hide ↑':'බලන්න ↓'}</button></div>
+    ${!S.actOpen?'':(d.activity.map(a=>`<div class="list-item"><div class="bub c-slate" style="width:34px;height:34px">${ic('activity',16)}</div><div class="grow"><b style="font-size:14px">${esc(a.action.replace(/_/g,' '))}${a.details?' · '+esc(a.details):''}</b><small>${esc(a.who)} · ${esc(a.t)}</small></div></div>`).join('')||'<div class="empty">No activity yet.</div>')}</div>
   </div>`; },
 
  attendance(){ const d=S.d, date=d.date, today=localToday();
