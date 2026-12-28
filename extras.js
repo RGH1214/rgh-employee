@@ -1041,9 +1041,10 @@ function taskSumHTML(list){ const by={}; list.forEach(x=>{ (by[x.name]=by[x.name
 function adminTasksFlat(d){ const out=[]; (d.rows||[]).forEach(k=>(k.people||[]).forEach(p=>out.push({title:k.title,name:p.name,st:p.done?'done':p.no?'no':'wait',at:p.at}))); return out; }
 async function showTaskAsk(n){ let d; try{ d=await api('tasks',{},true); }catch(e){ return ackNotif(false); }
  const left=d.rows.filter(k=>!k.done&&!k.no); if(!left.length){ return ackNotif(false); }
- modal(`<div id="nqPop" class="nq"><div class="nq-ic">📋</div><h3>අද වැඩ කළාද?</h3><p>මේ වැඩ තාම ✅ කරලා නෑ. හැම එකකටම කළාද නැද්ද කියලා කියන්න.</p></div>
+ const at=new Date(n.at), askNo=at.getHours()*60+at.getMinutes()>=16*60+30;   // earlier ones are only reminders: no "No" button
+ modal(`<div id="nqPop" class="nq"><div class="nq-ic">📋</div><h3>අද වැඩ කළාද?</h3><p>මේ වැඩ තාම ✅ කරලා නෑ.${askNo?' හැම එකකටම කළාද නැද්ද කියලා කියන්න.':''}</p></div>
  <div id="tkAsk">${left.map(k=>`<div class="list-item" id="tka_${esc(k.id)}" style="flex-wrap:wrap;gap:8px"><div class="grow" style="flex:1 1 100%"><b>${esc(k.title)}</b></div>
-  <button class="btn btn-green btn-sm" onclick="answerTask('${esc(k.id)}',true)">✅ කළා</button><button class="btn btn-red btn-sm" onclick="answerTask('${esc(k.id)}',false)">❌ නෑ</button></div>`).join('')}</div>
+  <button class="btn btn-green btn-sm" onclick="answerTask('${esc(k.id)}',true)">✅ කළා</button>${askNo?`<button class="btn btn-red btn-sm" onclick="answerTask('${esc(k.id)}',false)">❌ නෑ</button>`:''}</div>`).join('')}</div>
  <div class="acts"><button class="btn btn-ghost btn-sm" onclick="ackNotif(false)">පස්සේ</button></div>`);
  const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }
 async function answerTask(id,yes){ const r=await run(yes?'task.done':'task.notDone',yes?{id,done:true}:{id}); if(!r) return;
@@ -1102,3 +1103,17 @@ submitLeave = async function(){ const date=v('lvDate'), type=(document.querySele
  if(!c||!c.group||!c.group.length) return _submitLeaveG();
  modal(`<div class="nq"><div class="nq-ic">🚫</div><h3>මේ දවසට නිවාඩු ගන්න බෑ</h3><p>මේ දවසට <b>${c.group.map(esc).join(', ')}</b> නිවාඩු ඉල්ලලා තියෙන නිසා ඔයාට ඒ දවසට නිවාඩු ගන්න බෑ. වෙන දවසක් තෝරන්න.</p></div>
  <div class="acts"><button class="btn btn-primary" onclick="closeModal()">OK</button></div>`); };
+
+/* ---------------- one pop-up at a time: the next one comes only after this one is closed ---------------- */
+let __tapAt=0; const __held=[];
+document.addEventListener('click',e=>{ if(e.target.closest && e.target.closest('button,a,input,label')) __tapAt=Date.now(); },true);
+const _modal1=modal;
+modal=function(html){ const el=document.getElementById('modal');
+ // something that appears by itself while a pop-up is open waits; a tap (next step of the same dialog) goes straight through
+ if(el.innerHTML && Date.now()-__tapAt>4000){ if(!__held.includes(html)) __held.push(html); return; }
+ _modal1(html); };
+const _close1=closeModal;
+closeModal=function(){ _close1(); setTimeout(()=>{ if(!__held.length || document.getElementById('modal').innerHTML) return; const h=__held.shift(); _modal1(h);
+  const ov=document.querySelector('#modal .ov'); if(ov && /class="(nq|notice-pop)|id="nqPop/.test(h)) ov.onclick=null; },400); };
+const _pumpOne=pumpNotif;
+pumpNotif=function(){ if(document.getElementById('modal').innerHTML) return; return _pumpOne(); };
