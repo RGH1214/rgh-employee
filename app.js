@@ -305,7 +305,7 @@ const LOC_NOTE = '<br><br><span style="font-size:13px">📍 Your location will b
 async function withLoc(fn){ let loc; try{ loc=await getLoc(); }catch(e){ return toast(e.message,'err'); } return fn(loc); }
 function doCheckIn(cut){ const late=toMin(nowHM())>toMin(cut);
  confirmDlg('Check in now?',`Current time: <b>${fmt12(nowHM())}</b>.${late?`<br><br><span class="neg"><b>You are ${minTxt(toMin(nowHM())-toMin(cut))} late</b> — ${lkr(lateFee(toMin(nowHM())-toMin(cut)))} will be deducted.</span>`:''}${LOC_NOTE}`,'Check In',()=>withLoc(async loc=>{ const r=await run('emp.checkIn',{location:loc},'Checked in successfully'); if(r) reload(); })); }
-function doCheckOut(cut){ const early=toMin(nowHM())<toMin(cut);
+function doCheckOut(cut){ const early=cut!=='17:00' && toMin(nowHM())<toMin(cut);
  confirmDlg('Check out now?',`Current time: <b>${fmt12(nowHM())}</b>.${early?`<br><br><span class="neg"><b>${minTxt(toMin(cut)-toMin(nowHM()))} before ${fmt12(cut)}</b> — about ${lkr(lateFee(toMin(cut)-toMin(nowHM())))} more will be deducted (late + early: at most ${lkr(lateRules().cap)} a day).</span>`:''}${LOC_NOTE}`,'Check Out',()=>withLoc(async loc=>{ const r=await run('emp.checkOut',{location:loc}); if(r){ toast('Checked out — '+recFeeTxt(r),'ok'); reload(); } }),early); }
 function leaveCard(b, rules){
  const pct=b.allowance? b.remaining/b.allowance*100 : 0;
