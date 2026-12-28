@@ -173,7 +173,7 @@ function tasksView(){ const d=S.d, admin=S.user.role==='ADMIN';
  <div class="field"><label for="tkD">දවස (පටන් ගන්න දවස)</label><input id="tkD" type="date" class="input" value="${d.today}" min="${d.today}"></div>
  <button class="btn btn-primary btn-block" onclick="addTask()">${ic('plus',18)} Save</button></div>
  <div class="card"><div class="card-h"><h3>Tasks — ${niceDate(d.date)}</h3><input type="date" class="input" style="width:auto" value="${d.date}" onchange="S.taskDate=this.value;go('tasks')"></div>
- ${d.rows.length?d.rows.map(k=>{ const n=k.people.filter(x=>x.done).length; return `<div class="list-item" style="align-items:flex-start"><div class="bub ${n===k.people.length?'c-green':'c-amber'}" style="width:36px;height:36px">${ic('task',17)}</div><div class="grow"><b>${esc(k.title)}</b><small>${esc(k.empName)} · ${k.repeat==='DAILY'?'Daily':'Once'} · ඉවරයි ${n}/${k.people.length}</small><small>${k.people.map(x=>(x.done?'✅ ':'⏳ ')+esc(x.name)+(x.at?' '+x.at:'')).join(' · ')}</small></div><a class="link" style="font-size:12px" onclick="delTask('${esc(k.id)}')">Remove</a></div>`; }).join(''):'<div class="empty">මේ දවසට tasks නෑ.</div>'}</div></div>`; }
+ ${d.rows.length?d.rows.map(k=>{ const n=k.people.filter(x=>x.done).length; return `<div class="list-item" style="align-items:flex-start"><div class="bub ${n===k.people.length?'c-green':'c-amber'}" style="width:36px;height:36px">${ic('task',17)}</div><div class="grow"><b>${esc(k.title)}</b><small>${esc(k.empName)} · ${k.repeat==='DAILY'?'Daily':'Once'} · ඉවරයි ${n}/${k.people.length}</small><small>${k.people.map(x=>(x.done?'✅ ':x.no?'❌ ':'⏳ ')+esc(x.name)+(x.at?' '+x.at:'')).join(' · ')}</small></div><a class="link" style="font-size:12px" onclick="delTask('${esc(k.id)}')">Remove</a></div>`; }).join(''):'<div class="empty">මේ දවසට tasks නෑ.</div>'}</div></div>`; }
 async function tickTask(id,done){ const r=await run('task.done',{id,done}); if(r){ if(done){ beep(); toast('නියමයි! ✅','ok'); } reload(); } }
 async function addTask(){ const r=await run('adm.addTask',{title:v('tkT'),emp:v('tkE'),repeat:v('tkR'),date:v('tkD')},'Task saved'); if(r) reload(); }
 function delTask(id){ confirmDlg('Task එක අයින් කරන්නද?','','Remove',async()=>{ if(await run('adm.removeTask',{id},'Removed')) reload(); },true); }
@@ -1025,3 +1025,78 @@ function growthCard(){ const d=S.d, G=d.growth||[]; if(!G.length) return '';
   <div class="grid g2 mt" style="align-items:start"><div>${rows}</div>
   <div><h4 style="margin:4px 0 8px">${esc(sel.name)} — දවසින් දවස</h4><div style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>දවස</th><th>විස්තරය</th><th class="num">එකතු වුණා</th><th class="num">එකතුව</th></tr></thead><tbody>${days||'<tr><td colspan="4" class="muted">තාම දවස් නෑ</td></tr>'}</tbody></table></div>${end}</div></div></div>`; }
 const _avSalG = AV.salary; AV.salary = function(){ let g=''; try{ g=growthCard(); }catch(e){ g=''; } return g+_avSalG(); };
+
+/* ---------------- daily tasks: 4:30 PM "did you do it?" (staff), 4:45 PM summary (admin), dashboard card ---------------- */
+const TK_ASK = '📋 අද වැඩ කළාද?', TK_SUM = '📊 අද report';
+function taskLine(x){ const s=x.st==='done'?`<span style="color:#15803d">✅ කළා${x.at?' · '+esc(x.at):''}</span>`:x.st==='no'?'<span style="color:#b91c1c"><b>❌ කළේ නෑ</b></span>':'<span style="color:#b45309">⏳ තාම නෑ</span>';
+ return `<div class="list-item" style="padding:8px 0"><div class="grow"><b>${esc(x.title)}</b><small>${esc(x.name)}</small></div><small style="white-space:nowrap">${s}</small></div>`; }
+function taskSumHTML(list){ const by={}; list.forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); });
+ const names=Object.keys(by).sort((a,b)=>{ const f=n=>by[n].some(x=>x.st==='no')?0:by[n].some(x=>x.st==='wait')?1:2; return f(a)-f(b); });
+ return names.map(n=>{ const L=by[n], ok=L.filter(x=>x.st==='done').length, no=L.filter(x=>x.st==='no'), wait=L.filter(x=>x.st==='wait');
+  return `<div class="list-item" style="align-items:flex-start;padding:8px 0">${avatar(n)}<div class="grow"><b>${esc(n)}</b>
+   <small>✅ ${ok} / ${L.length} ඉවරයි${wait.length?' · ⏳ '+wait.length+' ක් තාම උත්තර නෑ':''}</small>
+   ${no.map(x=>`<small style="color:#b91c1c"><b>❌ කළේ නෑ:</b> ${esc(x.title)}</small>`).join('')}
+   ${wait.length?`<small style="color:#b45309">⏳ ${wait.map(x=>esc(x.title)).join(' · ')}</small>`:''}</div></div>`; }).join(''); }
+function adminTasksFlat(d){ const out=[]; (d.rows||[]).forEach(k=>(k.people||[]).forEach(p=>out.push({title:k.title,name:p.name,st:p.done?'done':p.no?'no':'wait',at:p.at}))); return out; }
+async function showTaskAsk(n){ let d; try{ d=await api('tasks',{},true); }catch(e){ return ackNotif(false); }
+ const left=d.rows.filter(k=>!k.done&&!k.no); if(!left.length){ return ackNotif(false); }
+ modal(`<div id="nqPop" class="nq"><div class="nq-ic">📋</div><h3>අද වැඩ කළාද?</h3><p>මේ වැඩ තාම ✅ කරලා නෑ. හැම එකකටම කළාද නැද්ද කියලා කියන්න.</p></div>
+ <div id="tkAsk">${left.map(k=>`<div class="list-item" id="tka_${esc(k.id)}" style="flex-wrap:wrap;gap:8px"><div class="grow" style="flex:1 1 100%"><b>${esc(k.title)}</b></div>
+  <button class="btn btn-green btn-sm" onclick="answerTask('${esc(k.id)}',true)">✅ කළා</button><button class="btn btn-red btn-sm" onclick="answerTask('${esc(k.id)}',false)">❌ නෑ</button></div>`).join('')}</div>
+ <div class="acts"><button class="btn btn-ghost btn-sm" onclick="ackNotif(false)">පස්සේ</button></div>`);
+ const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }
+async function answerTask(id,yes){ const r=await run(yes?'task.done':'task.notDone',yes?{id,done:true}:{id}); if(!r) return;
+ const el=document.getElementById('tka_'+id); if(el) el.remove(); toast(yes?'නියමයි! ✅':'හරි, admin ට කිව්වා','ok');
+ const box=document.getElementById('tkAsk'); if(box && !box.children.length){ ackNotif(false); if(S.page==='tasks'||S.page==='dashboard') reload(); } }
+function repSec(icon,title,list,fmt,color){ if(!list.length) return ''; return `<h4 style="margin:12px 0 4px;color:${color||'#1e293b'}">${icon} ${title} (${list.length})</h4>`+list.map(x=>`<div class="list-item" style="padding:6px 0">${avatar(x.name)}<div class="grow"><b>${esc(x.name)}</b>${fmt?`<small>${fmt(x)}</small>`:''}</div></div>`).join(''); }
+function reportHTML(r){ const t=r.tasks||[], tok=t.filter(x=>x.st==='done').length;
+ return `<div class="grid" style="grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 4px">
+  <div class="kpi" style="background:#f0fdf4;border-radius:12px;padding:10px;text-align:center"><b style="font-size:22px;color:#15803d">${r.came.length}</b><br><small>ආවා / ${r.total}</small></div>
+  <div style="background:#fffbeb;border-radius:12px;padding:10px;text-align:center"><b style="font-size:22px;color:#b45309">${r.late.length}</b><br><small>පරක්කු</small></div>
+  <div style="background:#fef2f2;border-radius:12px;padding:10px;text-align:center"><b style="font-size:22px;color:#b91c1c">${r.notCame.length+r.absent.length}</b><br><small>ආවේ නෑ</small></div></div>
+ ${r.team?`<div class="note mt">🌴 අද team ${r.team.type==='FULL'?'නිවාඩු':'half day'}</div>`:''}${r.stay?`<div class="note mt">🕔 අද ${fmt12(r.stay.until)} දක්වා ඉන්න කිව්වා</div>`:''}
+ ${repSec('⏰','පරක්කු වුණා',r.late,x=>'ආවේ '+fmt12(x.in)+' · විනාඩි '+x.min,'#b45309')}
+ ${repSec('❌','ආවේ නෑ',r.notCame.concat(r.absent.map(x=>Object.assign({abs:1},x))),x=>x.abs?'Absent':'Check in නෑ · නිවාඩුවකුත් නෑ','#b91c1c')}
+ ${repSec('🌴','නිවාඩු',r.leave,x=>x.type==='FULL'?'මුළු දවස':'Half day'+(x.part==='AM'?' (උදේ)':x.part==='PM'?' (හවස)':''),'#4338ca')}
+ ${repSec('🏠','Work from home',r.wfh,null,'#0f766e')}
+ ${repSec('🏃','කලින් ගියා',r.early,x=>fmt12(x.out)+' · විනාඩි '+x.min,'#b45309')}
+ ${repSec('🟢','තාම වැඩ (check in වෙලා)',r.working,x=>'ආවේ '+fmt12(x.in))}
+ ${t.length?`<h4 style="margin:12px 0 4px">📋 Daily tasks — ${tok} / ${t.length} ඉවරයි</h4>${taskBarsHTML(t)}`:''}
+ ${(r.pendingLeave||r.pendingAdvance||r.pendingWfh)?`<div class="note warn mt">${ic('alert',18)}<span>බලන්න තියෙනවා: ${[r.pendingLeave?'නිවාඩු requests '+r.pendingLeave:'',r.pendingAdvance?'Advance requests '+r.pendingAdvance:'',r.pendingWfh?'WFH requests '+r.pendingWfh:''].filter(Boolean).join(' · ')}</span></div>`:''}`; }
+async function showTaskSum(n){ let r; try{ r=await api('adm.dailyReport',{},true); }catch(e){ return ackNotif(false); }
+ modal(`<div id="nqPop" class="nq"><div class="nq-ic">📊</div><h3>අද report — ${niceDate(r.date)}</h3></div><div style="max-height:60vh;overflow:auto">${reportHTML(r)}</div>
+ <div class="acts"><button class="btn btn-primary" onclick="ackNotif(false)">${ic('check',18)} OK</button></div>`);
+ const ov=document.querySelector('#modal .ov'); if(ov) ov.onclick=null; }
+const _pumpTK = pumpNotif;
+pumpNotif = function(){ const n=NQ[0];
+ if(!nqShowing && n && n.page==='tasks' && !document.hidden && S.user && (String(n.title).indexOf(TK_ASK)===0 || String(n.title).indexOf(TK_SUM)===0)){
+  const m=document.getElementById('modal'); if(m.innerHTML && !document.getElementById('nqPop')){ setTimeout(pumpNotif,2500); return; }
+  NQ.shift(); nqShowing=n; chime(true);
+  if(String(n.title).indexOf(TK_ASK)===0 && S.user.role!=='ADMIN') showTaskAsk(n); else if(S.user.role==='ADMIN') showTaskSum(n); else ackNotif(false);
+  return; }
+ return _pumpTK(); };
+function taskBarsHTML(list){ const by={}; list.forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); });
+ return Object.keys(by).map(n=>{ const L=by[n], ok=L.filter(x=>x.st==='done').length, all=ok===L.length;
+  return `<div class="list-item" style="align-items:flex-start;padding:9px 0">${avatar(n)}<div class="grow"><div style="display:flex;justify-content:space-between"><b>${esc(n)}</b><small>${ok}/${L.length}</small></div>
+   <div style="height:9px;background:#eef2f7;border-radius:9px;margin:6px 0;overflow:hidden"><div style="height:100%;width:${Math.round(100*ok/L.length)}%;background:${all?'#16a34a':'#f59e0b'}"></div></div>
+   ${L.filter(x=>x.st!=='done').map(x=>`<span style="display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:20px;margin:2px;background:${x.st==='no'?'#fee2e2':'#fef3c7'};color:${x.st==='no'?'#b91c1c':'#b45309'}">${x.st==='no'?'❌':'⏳'} ${esc(x.title)}</span>`).join('')}</div></div>`; }).join(''); }
+function toggleTaskMore(){ S.tkMore=!S.tkMore; render(); }
+const _avDashTK = AV.dashboard;
+AV.dashboard = function(){ const d=S.d, h=_avDashTK(), list=(d&&d.tasksToday)||[]; if(!list.length) return h;
+ const by={}; list.forEach(x=>{ (by[x.name]=by[x.name]||[]).push(x); }); const ok=list.filter(x=>x.st==='done').length;
+ const chips=Object.keys(by).map(n=>{ const all=by[n].every(x=>x.st==='done'); return `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:20px;margin:3px;font-size:13px;font-weight:600;background:${all?'#dcfce7':'#fee2e2'};color:${all?'#15803d':'#b91c1c'}">${all?'✅':'❌'} ${esc(n)}</span>`; }).join('');
+ return injectTop(h, `<div class="card mt"><div class="card-h"><h3>📋 අද Daily tasks — ${ok} / ${list.length} ඉවරයි</h3><button class="btn btn-ghost btn-sm" onclick="toggleTaskMore()">${S.tkMore?'අඩුවෙන් ↑':'More ↓'}</button></div>
+  ${S.tkMore?taskBarsHTML(list):`<div>${chips}</div><small class="muted">✅ ඔක්කොම කළා · ❌ තාම ඉවර නෑ</small>`}</div>`); };
+const _tasksViewNo = tasksView;
+tasksView = function(){ let h=_tasksViewNo(); const d=S.d; if(S.user.role==='ADMIN'||!d||!d.rows) return h;
+ d.rows.filter(k=>k.no&&!k.done).forEach(k=>{ const t='<b>'+esc(k.title)+'</b><small>'; h=h.replace(t,t+'<span style="color:#b91c1c">❌ කළේ නෑ කිව්වා</span> · '); }); return h; };
+
+/* ---------------- leave groups: only one person of a group can be on leave the same day ---------------- */
+const _submitLeaveG = submitLeave;
+submitLeave = async function(){ const date=v('lvDate'), type=(document.querySelector('input[name=lvType]:checked')||{}).value||'FULL';
+ if(!date) return _submitLeaveG();
+ if(type==='HALF'&&!lvPart()) return _submitLeaveG();
+ let c=null; try{ c=await api('emp.leaveClash',{date:date,type:type,part:type==='HALF'?lvPart():''},true); }catch(e){}
+ if(!c||!c.group||!c.group.length) return _submitLeaveG();
+ modal(`<div class="nq"><div class="nq-ic">🚫</div><h3>මේ දවසට නිවාඩු ගන්න බෑ</h3><p>මේ දවසට <b>${c.group.map(esc).join(', ')}</b> නිවාඩු ඉල්ලලා තියෙන නිසා ඔයාට ඒ දවසට නිවාඩු ගන්න බෑ. වෙන දවසක් තෝරන්න.</p></div>
+ <div class="acts"><button class="btn btn-primary" onclick="closeModal()">OK</button></div>`); };
