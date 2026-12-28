@@ -653,6 +653,7 @@ run = async function(a,d,m){
  catch(e){
   if(e.code==='WFH_ASK'){ const yes=await askWfh(a,e.message); if(!yes) return null;
    return _runW(a,Object.assign({},d,{wfh:true}), a==='emp.checkIn'?'🏠 Check in කළා — admin approve කරනකම් ඉන්න':''); }
+  if(e.code==='NO_OUT'){ chime(true); modal(`<div class="nq"><div class="nq-ic">🚫</div><h3>Check out</h3><p>${esc(e.message)}</p></div><div class="acts"><button class="btn btn-primary" onclick="closeModal()">OK</button></div>`); return null; }
   if(e.code!=='AUTH') toast(e.message,'err'); return null; } };
 // flexible pay: no late / early money in the check-in questions
 const _doIn = doCheckIn, _doOut = doCheckOut;
