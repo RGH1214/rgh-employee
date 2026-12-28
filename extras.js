@@ -258,7 +258,8 @@ editEmp = function(id){ _editEmp(id); const e=id?S.d.rows.find(x=>x.id===id):nul
  <div class="field"><label for="eAddr">Address</label><input id="eAddr" class="input" maxlength="200" value="${esc(x.address||'')}"></div>
  <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="eEmN">Emergency contact name</label><input id="eEmN" class="input" maxlength="60" value="${esc(x.emName||'')}"></div>
  <div class="field"><label for="eEmP">Emergency phone</label><input id="eEmP" class="input" inputmode="tel" value="${x.emPhone?'0'+esc(x.emPhone.slice(2)):''}" placeholder="07X XXX XXXX"></div></div>`); };
-saveEmp = async function(id){ const r=await run('adm.saveEmployee',{id:id||null,name:(v('eName')||'').trim().toUpperCase(),salary:Number(v('eSal')),regularSalary:Number(v('eReg')),joinDate:v('eJoin'),phone:v('ePhone'),status:id?v('eAct'):'ACTIVE',
+saveEmp = async function(id){ if(document.getElementById('eProb') && !(Number(v('eProb'))>0)) return toast('Enter the basic salary for the first months.','err');
+ const r=await run('adm.saveEmployee',{id:id||null,name:(v('eName')||'').trim().toUpperCase(),salary:Number(v('eSal')),regularSalary:Number(v('eReg')),probationSalary:Number(v('eProb'))||0,joinDate:v('eJoin'),phone:v('ePhone'),status:id?v('eAct'):'ACTIVE',
   nic:v('eNIC'),birthday:v('eBday'),address:v('eAddr'),emName:v('eEmN'),emPhone:v('eEmP')},'Employee saved'); if(!r) return;
  if(r.tempPassword) showTemp(r.username,r.tempPassword); else closeModal(); reload(); };
 const _avEmp = AV.employees;
@@ -814,11 +815,12 @@ editEmp = function(id){ _editEmpJ(id); if(!id) return; const e=S.d.rows.find(x=>
  const f=document.getElementById('eSal'); if(!f) return; const d=S.d;
  f.closest('.field').outerHTML=`<div class="note warn">${ic('info',18)}<span>මේ කෙනා register link එකෙන් ආවේ. ආපු දවසයි basic පඩියයි දාන්න.</span></div>
  <div class="field mt"><label for="eJoinNew">Join date (වැඩට ආපු දවස)</label><input id="eJoinNew" type="date" class="input" value="${d.today}"></div>
- <div class="field"><label>Basic salary — first ${d.probationMonths} months</label><div class="input" style="background:#f8fafc"><b>${lkr(d.probationSalary)}</b></div></div>
+ <div class="field"><label for="eProb">Basic salary — first ${d.probationMonths} months</label><input id="eProb" type="number" min="1" step="1" class="input" inputmode="numeric" value="${Number(d.probationSalary)||''}" placeholder="LKR"></div>
  <div class="field"><label for="eReg">Basic salary after ${d.probationMonths} months</label><input id="eReg" type="number" min="1" step="1" class="input" inputmode="numeric" value="${Number(d.options[0])||''}" placeholder="LKR"></div>`; };
 const _saveEmpJ = saveEmp;
 saveEmp = async function(id){ const j=document.getElementById('eJoinNew'); if(id && j){ if(!j.value) return toast('Join date එක දාන්න.','err');
-  const r=await run('adm.setupJoin',{id,joinDate:j.value,regularSalary:Number(v('eReg'))}); if(!r) return; }
+  if(document.getElementById('eProb') && !(Number(v('eProb'))>0)) return toast('Enter the basic salary for the first months.','err');
+  const r=await run('adm.setupJoin',{id,joinDate:j.value,regularSalary:Number(v('eReg')),probationSalary:Number(v('eProb'))}); if(!r) return; }
  return _saveEmpJ(id); };
 
 /* ---------------- this month's salary: full amount first, then every + and − ---------------- */
