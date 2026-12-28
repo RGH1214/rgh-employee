@@ -1011,3 +1011,17 @@ let __lastBeep=0; const _beep0=beep; beep=function(x){ __lastBeep=Date.now(); re
 const __sig=h=>{ const m=String(h||'').match(/<h3[^>]*>([\s\S]*?)<\/h3>/); return (m?m[1]:String(h||'').replace(/<[^>]+>/g,'').slice(0,60)).trim(); };
 let __lastSig=''; const _modal0=modal; modal=function(html){ const el=document.getElementById('modal'), was=!!(el&&el.innerHTML), sig=__sig(html), fresh=!was||sig!==__lastSig; __lastSig=sig; _modal0(html);
  if(fresh) setTimeout(()=>{ if(Date.now()-__lastBeep>800) beep(); try{ navigator.vibrate&&navigator.vibrate([180,80,180]); }catch(x){} },60); };
+
+/* ---------------- pay growth: each person's pay growing from 0, day by day (admin) ---------------- */
+function growthCard(){ const d=S.d, G=d.growth||[]; if(!G.length) return '';
+ const total=G.reduce((s,g)=>s+g.sofar,0), sel=G.find(g=>g.days)||G[0], upTo=(G.find(g=>g.upTo)||{}).upTo;
+ if(!upTo) return `<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>📈 දවසින් දවස පඩිය — ${ymLabel(d.ym)}</h3></div><div class="empty">මේ මාසේ තාම පටන් ගත්තේ නෑ. පළවෙනි දවසේ ඉඳන් 0 සිට එකතු වෙනවා.</div></div>`;
+ const rows=G.map(g=>`<div class="list-item" style="cursor:pointer;${g.empId===sel.empId?'background:#eff6ff;border-radius:12px':''}" onclick="S.salEmp='${esc(g.empId)}';go('salary')">${avatar(g.name)}<div class="grow"><b>${esc(g.name)}</b><small>දවසකට ${lkr(g.rate)}</small></div><b>${lkr(g.sofar)}</b></div>`).join('');
+ const days=(sel.days||[]).map(x=>`<tr><td>${niceDate(x.date)}</td><td style="font-size:12.5px">${esc(x.what)}</td><td class="num" style="color:${x.add>0?'#15803d':x.add<0?'#b91c1c':'#64748b'}">${x.add>0?'+':''}${lkr(x.add)}</td><td class="num"><b>${lkr(x.run)}</b></td></tr>`).join('');
+ const end=sel.final!=null?`<div class="kv mt"><span>මාස අවසානය: නිවාඩු bonus, අනිත් bonus, loans</span><b>${sel.monthEnd>=0?'+':''}${lkr(sel.monthEnd)}</b></div><div class="kv"><span>අවසාන පඩිය</span><b>${lkr(sel.final)}</b></div>`
+  :`<div class="note mt">${ic('info',18)}<span>නිවාඩු නොගත්ත දවස් වල bonus එක (දැනට ${lkr(sel.leaveBonus)}), perfect / delivery bonus සහ loans මාසේ අන්තිමට එකතු වෙනවා.</span></div>`;
+ return `<div class="card" style="margin-bottom:16px"><div class="card-h"><div><h3>📈 දවසින් දවස පඩිය — ${ymLabel(d.ym)}</h3><small class="muted">${niceDate(upTo)} දක්වා · 0 සිට එකතු වුණ ගාණ</small></div></div>
+  <div class="kv"><span>හැමෝගෙම එකතුව</span><b style="font-size:20px">${lkr(total)}</b></div>
+  <div class="grid g2 mt" style="align-items:start"><div>${rows}</div>
+  <div><h4 style="margin:4px 0 8px">${esc(sel.name)} — දවසින් දවස</h4><div style="max-height:420px;overflow:auto"><table class="tbl"><thead><tr><th>දවස</th><th>විස්තරය</th><th class="num">එකතු වුණා</th><th class="num">එකතුව</th></tr></thead><tbody>${days||'<tr><td colspan="4" class="muted">තාම දවස් නෑ</td></tr>'}</tbody></table></div>${end}</div></div></div>`; }
+const _avSalG = AV.salary; AV.salary = function(){ let g=''; try{ g=growthCard(); }catch(e){ g=''; } return g+_avSalG(); };
