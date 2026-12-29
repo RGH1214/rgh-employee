@@ -1199,3 +1199,10 @@ function ordPop(){
  try{ localStorage.setItem('rgh_order_seen',JSON.stringify(seen.concat(fresh.map(o=>o.id)).slice(-300))); }catch(e){}
  beep(); modal(`<h3>📋 ${esc(S.d.orders.who)} ගෙන් order list එකක්</h3>${fresh.map(o=>ordLine(o,lvlChip(o.level))).join('')}
  <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">පස්සේ</button><button class="btn btn-primary" onclick="ordOpen=true;closeModal();render();window.scrollTo(0,0)">List එක බලන්න</button></div>`); }
+/* Monday / Friday question to the sender: no buttons, a tap on the pop-up opens the order list */
+const _handleOA = handlePageCode;
+handlePageCode = function(code){ if(String(code||'').replace(/^#/,'')==='orderask'){ if(canOrders()) return go('orders'); return go('dashboard'); } return _handleOA(code); };
+const _pumpOA = pumpNotif;
+pumpNotif = function(){ _pumpOA(); if(!nqShowing || nqShowing.page!=='orderask') return;
+ const d=document.querySelector('#modal .dlg'); if(!d || !d.querySelector('#nqPop')) return;
+ const a=d.querySelector('.acts'); if(a) a.remove(); d.style.cursor='pointer'; d.onclick=()=>ackNotif(true); };
