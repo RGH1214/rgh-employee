@@ -1117,3 +1117,6 @@ closeModal=function(){ _close1(); setTimeout(()=>{ if(!__held.length || document
   const ov=document.querySelector('#modal .ov'); if(ov && /class="(nq|notice-pop)|id="nqPop/.test(h)) ov.onclick=null; },400); };
 const _pumpOne=pumpNotif;
 pumpNotif=function(){ if(document.getElementById('modal').innerHTML) return; return _pumpOne(); };
+/* admin: check-out times waiting for an answer stay at the top of the dashboard */
+const _avDashO=AV.dashboard;
+AV.dashboard=function(){ return outReqCards(S.d&&S.d.outReqs)+_avDashO(); };
