@@ -215,6 +215,7 @@ async function loadPage(bg){
  if(S.page==='dashboard' && S.user && !S.prefetched && !S.user.mustChange){ S.prefetched=true; setTimeout(()=>prefetch(S.user.role==='ADMIN'?['attendance','leaves','salary','employees','tasks','loans']:['attendance','leave','salary','mycal','tasks','history','calendar']),800); }
  if(S.page==='dashboard' && S.user && S.user.role==='EMPLOYEE' && S.d && S.d.autoOut && S.d.autoOut.length && !S.autoAsked){ S.autoAsked=true; const a=S.d.autoOut[0]; beep(); modal(`<h3>🕔 Automatic check-out</h3>${autoOutCards([a])}<div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Later</button></div>`); }
  outReqPop();
+ if(typeof ordPop==='function') ordPop();
  alarmCheck();
 }
 const reload = () => { delete PC[pageKey()]; return loadPage(); };
