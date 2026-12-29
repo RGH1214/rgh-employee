@@ -1120,3 +1120,82 @@ pumpNotif=function(){ if(document.getElementById('modal').innerHTML) return; ret
 /* admin: check-out times waiting for an answer stay at the top of the dashboard */
 const _avDashO=AV.dashboard;
 AV.dashboard=function(){ return outReqCards(S.d&&S.d.outReqs)+_avDashO(); };
+
+/* ================= ORDER LIST (the sender + admin only) ================= */
+const canOrders = () => !!(S.user && (S.user.role==='ADMIN' || S.user.orders));
+const _pagesO = pages;
+pages = function(){ const P=_pagesO(); if(!canOrders()) return P;
+ const out={}; Object.keys(P).forEach(k=>{ out[k]=P[k]; if(k==='dashboard') out.orders={t:'Order list',i:'list',load:()=>api('orders'),v:()=>ordersView()}; }); return out; };
+const _startSyncO = startSync;
+startSync = function(){ _startSyncO(); setTimeout(async()=>{ try{ const u=await api('me',{},true); if(S.user && !!u.orders!==!!S.user.orders){ S.user.orders=!!u.orders; saveSession(S.token,S.user); render(); } }catch(e){} },2000); };
+const _showFreshO = showFresh;
+showFresh = function(n){ _showFreshO(n); if(n && n.page==='orders' && (S.page==='orders'||S.page==='dashboard') && !document.hidden) setTimeout(reload,400); };
+// a small picture chosen from the name (📦 when the name is not recognised)
+const ORD_ICONS=[['trimmer|clipper|scissor|කතුර','✂️'],['lamp|light|led|bulb|torch|ලාම්පු|බල්බ','💡'],['bottle|flask|බෝතල','🍼'],['ear|head|buds|pod|speaker','🎧'],['watch|clock|ඔරලෝසු','⌚'],['cream|lotion|serum|oil|shampoo|soap|ක්‍රීම්|තෙල්|සබන්','🧴'],['phone|mobile|ෆෝන්','📱'],['charger|cable|plug|adapter|power','🔌'],['battery|බැටරි','🔋'],['camera|cctv','📷'],['fan|cooler|පංකා','🌀'],['knife|cutter|slicer|පිහිය','🔪'],['pan|pot|cooker|kettle|හැළිය','🍳'],['cup|mug|glass|කෝප්ප','☕'],['brush|comb|පනාව','🪥'],['shoe|slipper|sandal|සෙරෙප්පු','👟'],['shirt|dress|cloth|cap|ඇඳුම','👕'],['bag|purse|wallet|බෑග්','👜'],['toy|doll|සෙල්ලම්','🧸'],['book|pen|පොත','📚'],['glue|tape|sticker|polythene|packing|box|පෙට්ටි','📦'],['tool|drill|screw|wrench','🔧'],['car|bike|helmet|වාහන','🚗'],['mask|glasses|කණ්ණාඩි','👓'],['bed|sheet|pillow|කොට්ට','🛏️'],['mop|broom|cleaner|sweep','🧹']];
+function ordIcon(name){ const n=String(name).toLowerCase(); for(const [re,e] of ORD_ICONS){ if(new RegExp('(^|[^a-z])('+re+')').test(n) || re.split('|').some(k=>k.length>3&&n.includes(k))) return e; } return '📦'; }
+const ORD_KEY='rgh_order_draft';
+let ordDraft={}; try{ ordDraft=JSON.parse(localStorage.getItem(ORD_KEY)||'{}')||{}; }catch(e){}
+const ordSave=()=>{ try{ localStorage.setItem(ORD_KEY,JSON.stringify(ordDraft)); }catch(e){} };
+let ordQ='', ordNames=[];
+const lvlChip=l=>l==='OUT'?'<span class="ochip out on">ඉවරයි</span>':'<span class="ochip low on">අඩුයි</span>';
+const ordDate=d=>d?d.slice(5).replace('-','/'):'';
+const ordLine=(o,right,sub,left)=>`<div class="oli">${left||''}<span class="oic">${esc(o.icon)}</span><div class="grow"><b>${esc(o.name)}</b>${sub?`<small>${sub}</small>`:''}</div>${right||''}</div>`;
+/* sender */
+function ordPickHTML(){
+ const q=ordQ.trim(), ql=q.toLowerCase(), d=S.d;
+ const open={}; (d.pending||[]).concat(d.ordered||[]).forEach(o=>open[o.name.toLowerCase()]=1);
+ const map={}; ordNames.forEach(x=>map[x.name.toLowerCase()]=x);
+ Object.values(ordDraft).forEach(x=>map[x.name.toLowerCase()]=map[x.name.toLowerCase()]||x);
+ let list=Object.values(map).filter(x=>!open[x.name.toLowerCase()] && x.name.toLowerCase().includes(ql));
+ list.sort((a,b)=>(ordDraft[b.name.toLowerCase()]?1:0)-(ordDraft[a.name.toLowerCase()]?1:0));
+ if(q && !map[ql]) list.unshift({name:q,icon:ordIcon(q),isNew:1});
+ const already=q&&open[ql]?`<div class="note warn">${esc(q)} දැනටමත් list එකේ තියෙනවා.</div>`:'';
+ return already+list.slice(0,40).map(x=>{ const k=x.name.toLowerCase(), sel=(ordDraft[k]||{}).level;
+  return `<div class="oli" data-n="${esc(x.name)}" data-i="${esc(x.icon)}"><span class="oic">${esc(x.icon)}</span><div class="grow"><b>${esc(x.name)}</b>${x.isNew?'<small>අලුත් බඩුවක්</small>':''}</div>
+  <button class="ochip low ${sel==='LOW'?'on':''}" onclick="ordTap(this,'LOW')">අඩු</button><button class="ochip out ${sel==='OUT'?'on':''}" onclick="ordTap(this,'OUT')">ඉවර</button></div>`; }).join('')
+  || (already?'':'<div class="empty">බඩුවේ නම උඩ ගහන්න.</div>');
+}
+function ordPaint(){ const el=document.getElementById('ordPick'); if(el) el.innerHTML=ordPickHTML(); const b=document.getElementById('ordSend'); if(b){ const n=Object.keys(ordDraft).length; b.textContent='Boss ට යවන්න ('+n+')'; b.disabled=!n; } }
+function ordTap(btn,level){ const row=btn.closest('.oli'), name=row.dataset.n, k=name.toLowerCase();
+ if(ordDraft[k] && ordDraft[k].level===level) delete ordDraft[k]; else ordDraft[k]={name,icon:row.dataset.i,level};
+ ordSave(); ordQ=''; const i=document.getElementById('ordQ'); if(i) i.value=''; ordPaint(); }
+async function ordSendList(){ const items=Object.values(ordDraft); if(!items.length) return;
+ const r=await run('order.send',{items}); if(!r) return; ordDraft={}; ordSave(); toast('Boss ට යැව්වා ✅','ok'); reload(); }
+/* admin */
+const ordSel=new Set();
+function ordTick(id,on){ on?ordSel.add(id):ordSel.delete(id); document.querySelectorAll('.ordN').forEach(x=>x.textContent=ordSel.size?' ('+ordSel.size+')':''); }
+function ordPendingHTML(list){
+ return list.map(o=>ordLine(o,lvlChip(o.level),(o.status==='LATER'?'⏳ පස්සේ · ':'')+ordDate(o.sent),`<input type="checkbox" class="ochk" ${ordSel.has(o.id)?'checked':''} onchange="ordTick('${esc(o.id)}',this.checked)">`)).join('')
+  +`<div class="row" style="margin-top:10px;gap:8px"><button class="btn btn-green" style="flex:2" onclick="ordMark('ORDERED')">✅ Order කළා<span class="ordN">${ordSel.size?' ('+ordSel.size+')':''}</span></button><button class="btn btn-ghost" style="flex:1" onclick="ordMark('LATER')">⏳ පස්සේ</button></div>`;
+}
+async function ordMark(status,one){ const ids=one?[one]:[...ordSel]; if(!ids.length) return toast('බඩු ටික මුලින් tick කරන්න.','err');
+ const r=await run('adm.orderMark',{ids,status},status==='ORDERED'?'Order කළා කියලා දැම්මා ✅':status==='LATER'?'පස්සේට තිබ්බා':'ආවා කියලා දැම්මා ✅'); if(r){ ordSel.clear(); reload(); } }
+function ordLateHTML(list,admin){ const late=list.filter(o=>o.late); if(!late.length) return '';
+ return `<div class="olate"><b>⚠️ පරක්කුයි: තාම ලැබිලා නෑ (${late.length})</b>${late.map(o=>ordLine(o,admin?`<button class="btn btn-green btn-sm" onclick="ordMark('ARRIVED','${esc(o.id)}')">📥 ආවා</button>`:'',ordDate(o.ordered)+' order කළා')).join('')}</div>`; }
+function ordersView(){
+ const d=S.d, admin=d.isAdmin, onTime=(d.ordered||[]).filter(o=>!o.late); ordNames=d.names||[];
+ const arrived=(d.arrived||[]).length?`<details class="card mt"><summary><b>ලැබුණු බඩු</b></summary>${d.arrived.map(o=>ordLine(o,'<span class="ochip done">ආවා ✅</span>')).join('')}</details>`:'';
+ if(admin) return ordLateHTML(d.ordered,true)
+  +`<div class="card"><div class="card-h"><h3>📋 ${esc(d.who)} ගෙන් ආපු list එක</h3></div>${d.pending.length?ordPendingHTML(d.pending):'<div class="empty">Order කරන්න බඩු නෑ.</div>'}</div>`
+  +`<div class="card mt"><div class="card-h"><h3>🚚 Order කළ බඩු (${onTime.length})</h3></div>${onTime.map(o=>ordLine(o,`<button class="btn btn-green btn-sm" onclick="ordMark('ARRIVED','${esc(o.id)}')">📥 ආවා</button>`,ordDate(o.ordered)+' order කළා')).join('')||'<div class="empty">නෑ.</div>'}</div>`+arrived;
+ const sent=d.pending.concat(onTime);
+ return ordLateHTML(d.ordered,false)
+  +`<div class="card"><input id="ordQ" class="input" placeholder="🔍 බඩුවේ නම ගහන්න" maxlength="60" autocomplete="off" value="${esc(ordQ)}" oninput="ordQ=this.value;ordPaint()"><div id="ordPick" style="margin-top:8px">${ordPickHTML()}</div>
+   <button id="ordSend" class="btn btn-primary" style="width:100%;margin-top:12px" ${Object.keys(ordDraft).length?'':'disabled'} onclick="ordSendList()">Boss ට යවන්න (${Object.keys(ordDraft).length})</button></div>`
+  +(sent.length?`<div class="card mt"><div class="card-h"><h3>යවපු බඩු</h3></div>${sent.map(o=>ordLine(o,o.status==='ORDERED'?'<span class="ochip done">Order කළා ✅</span>':o.status==='LATER'?'<span class="ochip">⏳ පස්සේ</span>':'<span class="ochip">තාම නෑ</span>',o.status==='ORDERED'?ordDate(o.ordered)+' order කළා':ordDate(o.sent)+' යැව්වා')).join('')}</div>`:'')
+  +arrived;
+}
+/* admin dashboard: at the very top, only while something is waiting */
+let ordOpen=false;
+const _avDashOR=AV.dashboard;
+AV.dashboard=function(){ const h=_avDashOR(), o=S.d&&S.d.orders; if(!o) return h;
+ const late=ordLateHTML(o.ordered||[],true), n=(o.pending||[]).length;
+ const card=n?`<details class="card ordcard" ${ordOpen?'open':''} ontoggle="ordOpen=this.open"><summary><b>📋 ${esc(o.who)} ගෙන් order list එක (${n})</b></summary>${ordPendingHTML(o.pending)}</details>`:'';
+ return card+late+h; };
+function ordPop(){
+ if(!(S.page==='dashboard' && S.user && S.user.role==='ADMIN' && S.d && S.d.orders) || document.getElementById('modal').innerHTML) return;
+ let seen=[]; try{ seen=JSON.parse(localStorage.getItem('rgh_order_seen')||'[]'); }catch(e){}
+ const fresh=(S.d.orders.pending||[]).filter(o=>o.status==='NEW' && !seen.includes(o.id)); if(!fresh.length) return;
+ try{ localStorage.setItem('rgh_order_seen',JSON.stringify(seen.concat(fresh.map(o=>o.id)).slice(-300))); }catch(e){}
+ beep(); modal(`<h3>📋 ${esc(S.d.orders.who)} ගෙන් order list එකක්</h3>${fresh.map(o=>ordLine(o,lvlChip(o.level))).join('')}
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">පස්සේ</button><button class="btn btn-primary" onclick="ordOpen=true;closeModal();render();window.scrollTo(0,0)">List එක බලන්න</button></div>`); }
