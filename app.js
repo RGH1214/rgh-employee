@@ -214,6 +214,7 @@ async function loadPage(bg){
  if(!same){ render(); if(S.page==='chat') scrollMsgs(); }
  if(S.page==='dashboard' && S.user && !S.prefetched && !S.user.mustChange){ S.prefetched=true; setTimeout(()=>prefetch(S.user.role==='ADMIN'?['attendance','leaves','salary','employees','tasks','loans']:['attendance','leave','salary','mycal','tasks','history','calendar']),800); }
  if(S.page==='dashboard' && S.user && S.user.role==='EMPLOYEE' && S.d && S.d.autoOut && S.d.autoOut.length && !S.autoAsked){ S.autoAsked=true; const a=S.d.autoOut[0]; beep(); modal(`<h3>🕔 Automatic check-out</h3>${autoOutCards([a])}<div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Later</button></div>`); }
+ outReqPop();
  alarmCheck();
 }
 const reload = () => { delete PC[pageKey()]; return loadPage(); };
@@ -477,7 +478,7 @@ const AV = {
    ${d.pendingDates.length?`<div class="note warn" style="margin-bottom:14px">${ic('alert',18)}<span>Other days need confirmation or correction: ${d.pendingDates.map(x=>`<a class="link" onclick="S.attDate='${x}';go('attendance')">${shortDate(x)}</a>`).join(', ')}</span></div>`:''}
    <div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Employee</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Admin</th><th class="right">Actions</th></tr></thead><tbody>
    ${d.list.map(x=>{ const r=x.rec, can=!x.locked; return `<tr><td data-l="Employee"><div class="row">${avatar(x.name)}<div><b>${esc(x.name)}</b>${x.leave?`<div class="muted" style="font-size:12px">Approved leave (${x.leave==='FULL'?'full':'half'})</div>`:''}</div></div></td>
-    <td data-l="Check-In">${fmt12(r&&r.in)}${r&&r.inLoc?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.inLoc.split('· ')[1]||r.inLoc)}</div>`:''}</td><td data-l="Check-Out">${fmt12(r&&r.out)}${r&&r.autoOut?`<div style="font-size:11.5px;font-weight:700;color:${r.outConfirmed==='EDITED'?'#b45309':r.outConfirmed?'#15803d':'#b91c1c'}">Auto · ${r.outConfirmed==='EDITED'?'changed by employee':r.outConfirmed?'employee confirmed':'waiting for employee'}</div>`:''}${r&&r.outLoc&&!r.autoOut?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.outLoc.split('· ')[1]||r.outLoc)}</div>`:''}</td><td data-l="Status">${chip(statusOf(r))}${r&&r.fee?`<div class="neg" style="font-size:12px;font-weight:700">${esc(recFeeTxt(r))}</div>`:''}</td><td data-l="Admin">${confChip(r)||'—'}</td>
+    <td data-l="Check-In">${fmt12(r&&r.in)}${r&&r.inLoc?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.inLoc.split('· ')[1]||r.inLoc)}</div>`:''}</td><td data-l="Check-Out">${fmt12(r&&r.out)}${r&&r.autoOut?`<div style="font-size:11.5px;font-weight:700;color:${r.outConfirmed==='EDITED'||/^REQ /.test(r.outConfirmed)?'#b45309':r.outConfirmed?'#15803d':'#b91c1c'}">Auto · ${/^REQ /.test(r.outConfirmed)?'employee says '+fmt12(r.outConfirmed.slice(4))+' — waiting for you':r.outConfirmed==='EDITED'?'time changed':r.outConfirmed?'employee confirmed':'waiting for employee'}</div>`:''}${r&&r.outLoc&&!r.autoOut?`<div class="muted" style="font-size:11.5px">📍 ${esc(r.outLoc.split('· ')[1]||r.outLoc)}</div>`:''}</td><td data-l="Status">${chip(statusOf(r))}${r&&r.fee?`<div class="neg" style="font-size:12px;font-weight:700">${esc(recFeeTxt(r))}</div>`:''}</td><td data-l="Admin">${confChip(r)||'—'}</td>
     <td data-l="Actions" class="right"><div class="row" style="justify-content:flex-end;gap:6px">
     ${!can?`<span class="chip c-slate">${ic('lock',12)} Salary finalized</span>`:`
     ${r&&r.confirm!=='CONFIRMED'&&(r.status==='FULL'||r.status==='HALF')?`<button class="btn btn-green btn-sm" onclick="confirmIds(['${esc(r.id)}'])">${ic('check',15)} Confirm</button>`:''}
@@ -733,11 +734,27 @@ function autoOutCards(list){
 }
 async function autoOk(id){ if(await run('emp.confirmAutoOut',{id,ok:true},'Thank you — confirmed')) reload(); }
 function autoEdit(id,inT,outT,date){
- modal(`<h3>Your real check-out time</h3><p class="muted">${niceDate(date)} · checked in ${fmt12(inT)}</p>
- <div class="field mt"><label for="aoTime">I left at</label><input id="aoTime" type="time" class="input" min="${inT}" max="${outT}" value="${outT}"></div>
- <p class="muted" style="font-size:12.5px">Between ${fmt12(inT)} and ${fmt12(outT)}. Every minute before ${fmt12((S.d&&S.d.rules&&S.d.rules.outCut)||'17:00')} is deducted (${lkr(lateRules().rate)} per hour). The admin will check it.</p>
- <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="autoSave('${id}')">Save</button></div>`); }
-async function autoSave(id){ const t=v('aoTime'); if(!t) return toast('Choose a time.','err'); if(await run('emp.confirmAutoOut',{id,time:t},'Check-out time saved')){ closeModal(); reload(); } }
+ modal(`<h3>🕔 ඔබ ගියේ කීයටද?</h3><p class="muted">${niceDate(date)} · check in ${fmt12(inT)} · auto check-out ${fmt12(outT)}</p>
+ <div class="field mt"><label for="aoTime">මම ගිය වෙලාව</label><input id="aoTime" type="time" class="input" value="${outT}"></div>
+ <p class="muted" style="font-size:12.5px">Admin OK කළාම වෙලාව වෙනස් වෙනවා.</p>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">පස්සේ</button><button class="btn btn-primary" onclick="autoSave('${id}')">Admin ට යවන්න</button></div>`); }
+async function autoSave(id){ const t=v('aoTime'); if(!t) return toast('වෙලාව තෝරන්න.','err'); const r=await run('emp.confirmAutoOut',{id,time:t}); if(r){ toast(r.waiting?'Admin ට යැව්වා ✅':'හරි ✅','ok'); closeModal(); reload(); } }
+/* admin: a staff member gave a different check-out time */
+const outAsked={};
+function outReqCards(list){
+ return (list||[]).map(q=>`<div class="note warn" style="width:100%;box-sizing:border-box;margin-bottom:12px">${ic('clock',18)}<div style="flex:1"><b>${esc(q.name)} · ${niceDate(q.date)}</b><div>Auto check-out ${fmt12(q.out)} · එයා කියන වෙලාව <b>${fmt12(q.req)}</b>. හරිද?</div>
+ <div class="row" style="margin-top:8px;gap:6px"><button class="btn btn-green btn-sm" onclick="outOk('${esc(q.id)}')">✅ හරි</button><button class="btn btn-ghost btn-sm" onclick="outOther('${esc(q.id)}','${q.req}','${q.out}')">❌ වැරදියි</button></div></div></div>`).join('');
+}
+async function outOk(id){ if(await run('adm.outDecide',{id,ok:true},'Check-out වෙලාව හැදුවා')){ closeModal(); reload(); } }
+function outOther(id,req,auto){
+ modal(`<h3>නිවැරදි වෙලාව දාන්න</h3><p class="muted">එයා කිව්වේ ${fmt12(req)} · auto ${fmt12(auto)}</p>
+ <div class="field mt"><label for="odTime">Check-out වෙලාව</label><input id="odTime" type="time" class="input" value="${auto}"></div>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">පස්සේ</button><button class="btn btn-primary" onclick="outSet('${id}')">Save</button></div>`); }
+async function outSet(id){ const t=v('odTime'); if(!t) return toast('වෙලාව තෝරන්න.','err'); if(await run('adm.outDecide',{id,time:t},'Check-out වෙලාව හැදුවා')){ closeModal(); reload(); } }
+function outReqPop(){
+ if(!(S.page==='dashboard' && S.user && S.user.role==='ADMIN' && S.d && S.d.outReqs)) return;
+ const q=S.d.outReqs.find(x=>!outAsked[x.id+x.req]); if(!q || document.getElementById('modal').innerHTML) return;
+ outAsked[q.id+q.req]=1; beep(); modal(`<h3>🕔 Check-out වෙලාව</h3>${outReqCards([q])}<div class="acts"><button class="btn btn-ghost" onclick="closeModal()">පස්සේ</button></div>`); }
 
 /* ---------------- chat ---------------- */
 const photoCache = {};
