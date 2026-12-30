@@ -433,3 +433,10 @@ img.av.avp{object-fit:cover;background:#e2e8f0;padding:0}
 .ochip.low.on{background:#f59e0b;color:#fff}.ochip.out.on{background:#dc2626;color:#fff}.ochip.done{background:#dcfce7;color:#166534}
 .olate{background:#fef2f2;border:2px solid #dc2626;border-radius:14px;padding:12px;margin-bottom:12px;color:#991b1b}.olate .oli{color:#0f172a;border:0}
 .ordcard{margin-bottom:12px;border:2px solid #4f46e5}.ordcard summary{cursor:pointer;padding:2px 0}
+
+/* salary check */
+.chk-row{display:flex;gap:10px;align-items:center;margin-bottom:10px;cursor:pointer}.chk-row .grow{flex:1}.chk-row small{display:block;color:#64748b}
+.chk-slip{background:#fffdf5;border:1px dashed #94a3b8;border-radius:12px;padding:14px;margin:10px 0;color:#0f172a}.chk-head{text-align:center;border-bottom:2px dashed #cbd5e1;padding-bottom:8px}.chk-head small{display:block;color:#64748b}
+.chk-net{display:flex;justify-content:space-between;font-size:19px;border-top:2px dashed #cbd5e1;padding-top:10px;margin-top:6px}
+.chk-day.ed{background:#fef3c7}.chk-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:#cbd5e1}.chk-dot.g{background:#22c55e}.chk-dot.y{background:#f59e0b}.chk-dot.r{background:#ef4444}
+.chk-ok{background:#dcfce7;color:#166534;border-radius:12px;padding:10px;margin-top:10px}.chk-bad{background:#fef2f2;border:2px solid #dc2626;border-radius:14px;padding:12px;margin-top:10px;color:#991b1b}.chk-ok small,.chk-bad small{display:block}
