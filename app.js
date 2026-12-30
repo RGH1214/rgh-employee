@@ -102,8 +102,14 @@ async function api(action, data={}, quiet=false, thenReq=null){
  const q = quiet || S.quietLoad; if(!q) busy(true);
  let j;
  try{
-  const res = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(thenReq?{action,token:S.token,data,then:thenReq}:{action,token:S.token,data}),redirect:'follow'});
-  j = await res.json();
+  for(let tries=0;;tries++){
+   const res = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(thenReq?{action,token:S.token,data,then:thenReq}:{action,token:S.token,data}),redirect:'follow'});
+   j = await res.json();
+   // BUSY means nothing was saved, so check in / out can safely be sent again
+   if(!(j && j.code==='BUSY' && (action==='emp.checkIn'||action==='emp.checkOut') && tries<3)) break;
+   toast('පොඩ්ඩක් ඉන්න, ආයේ try කරනවා…');
+   await new Promise(r=>setTimeout(r,4000));
+  }
  }catch(e){ throw Object.assign(new Error('Could not reach the server. Check your internet and try again.'),{code:'NETWORK'}); }
  finally{ if(!q) busy(false); }
  if(!j.ok){
