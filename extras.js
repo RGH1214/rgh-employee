@@ -1206,3 +1206,66 @@ const _pumpOA = pumpNotif;
 pumpNotif = function(){ _pumpOA(); if(!nqShowing || nqShowing.page!=='orderask') return;
  const d=document.querySelector('#modal .dlg'); if(!d || !d.querySelector('#nqPop')) return;
  const a=d.querySelector('.acts'); if(a) a.remove(); d.style.cursor='pointer'; d.onclick=()=>ackNotif(true); };
+
+/* ================= SALARY CHECK (the checker + admin) ================= */
+const canCheck = () => !!(S.user && S.user.role!=='ADMIN' && S.user.check);
+let chkYM='', chkEmp='', chkAtt=false, chkFixing=false, chkEdits={};
+function chkReset(){ chkEmp=''; chkAtt=false; chkFixing=false; chkEdits={}; }
+const _pagesSC = pages;
+pages = function(){ const P=_pagesSC(); if(!canCheck()) return P;
+ const out={}; Object.keys(P).forEach(k=>{ out[k]=P[k]; if(k==='dashboard') out.padi={t:'පඩි Check',i:'wallet',load:()=>api('check.list',{ym:chkYM,empId:chkEmp}),v:()=>padiView()}; }); return out; };
+const _startSyncSC = startSync;
+startSync = function(){ _startSyncSC(); setTimeout(async()=>{ try{ const u=await api('me',{},true); if(S.user && !!u.check!==!!S.user.check){ S.user.check=!!u.check; saveSession(S.token,S.user); render(); } }catch(e){} },2500); };
+const _handleSC = handlePageCode;
+handlePageCode = function(code){ const c=String(code||'').replace(/^#/,'');
+ if(c==='padicheck'){ chkReset(); chkYM=''; return go(canCheck()?'padi':'dashboard'); } if(c==='salarycheck') return go('dashboard'); return _handleSC(code); };
+const chkChip = s => ({OK:'<span class="chip c-green">හරි ✓</span>',FIX:'<span class="chip c-amber">Admin ළඟ</span>',DONE:'<span class="chip c-green">Finalized</span>'}[s]||'<span class="chip c-slate">බලන්න</span>');
+const chkDate = d => d.slice(5).replace('-','/');
+const chkChangeText = c => chkDate(c.date)+': '+(c.old||'')+'  ➜  '+(c.absent?'Absent':c.checkIn+' → '+(c.checkOut||'—'));
+function chkOpen(id){ chkReset(); chkEmp=id; go('padi'); window.scrollTo(0,0); }
+function chkSlip(p){
+ const line=(t,v,cls)=>`<div class="kv"><span>${t}</span><b class="${cls||''}">${v}</b></div>`;
+ const plus=(t,v)=>v?line(t,'+ '+lkr(v),'pos'):'', minus=(t,v)=>v?line(t,'− '+lkr(v),'neg'):'';
+ return `<div class="chk-slip"><div class="chk-head"><b>R.G.H Online Shop</b><small>Payslip · ${ymLabel(p.ym)} · ${esc(p.name)}</small></div>
+ ${line('Basic පඩිය',lkr(p.basic))}${minus('Absent ('+p.absentDays.length+')',p.absentDed)}${minus('පරක්කු / කලින් ගිහින් ('+p.halfDays.length+')',p.halfDed)}${minus('වැඩිපුර නිවාඩු',(p.extraFullDed||0)+(p.extraHalfDed||0))}${plus('OT',p.otPay)}${plus('නිවාඩු bonus',p.bonus)}${plus('Perfect bonus',p.perfectBonus)}${plus('Delivery bonus',p.deliveryBonus)}${minus('Loan / advance',p.loanTotal)}${minus('ගිය මාසෙන් ඉතිරි',p.carryIn)}
+ <div class="chk-net"><span>අතට</span><b>${lkr(p.payable)}</b></div></div>`; }
+function chkDayLine(x){
+ const e=chkEdits[x.date], dot=x.st==='ABSENT'||x.st==='INCOMPLETE'?'r':x.late||x.early?'y':x.in?'g':'n';
+ const text=e?(e.absent?'Absent':e.checkIn+' – '+(e.checkOut||'—')):x.st==='ABSENT'?'Absent':x.in?x.in+' – '+(x.out||'—'):x.leave?(x.leave==='FULL'?'නිවාඩු':'Half day'):'—';
+ return `<div class="kv chk-day ${e?'ed':''}" ${chkFixing?`onclick="chkEdit('${x.date}')"`:''}><span><i class="chk-dot ${dot}"></i>${chkDate(x.date)}${x.leave&&x.in?' · නිවාඩු':''}</span><b>${text}${chkFixing?' ✏️':''}</b></div>`; }
+function padiView(){
+ const d=S.d; chkYM=d.ym;
+ if(!d.empId){ const ok=d.list.filter(x=>x.status==='OK'||x.status==='DONE').length;
+  return `${d.months.length>1?`<div class="row" style="gap:8px;margin-bottom:10px">${d.months.map(m=>`<button class="btn btn-sm ${m===d.ym?'btn-primary':'btn-ghost'}" onclick="chkYM='${m}';go('padi')">${ymLabel(m)}</button>`).join('')}</div>`:''}
+  <div class="note">${ymLabel(d.ym)} · ${d.list.length} න් ${ok} ක් හරි ✓</div>
+  ${d.list.map(x=>`<div class="card chk-row" onclick="chkOpen('${esc(x.empId)}')">${avatar(x.name)}<div class="grow"><b>${esc(x.name)}</b><small>${lkr(x.payable)}</small></div>${chkChip(x.status)}<span>›</span></div>`).join('')}`; }
+ const p=d.payroll, c=d.check, done=p.status==='FINALIZED', n=Object.keys(chkEdits).length;
+ return `<button class="btn btn-ghost btn-sm" onclick="chkReset();go('padi')">← List එකට</button>
+ ${chkSlip(p)}
+ <div class="card chk-row" onclick="chkAtt=!chkAtt;render()"><span class="grow"><b>📅 Attendance දවස් ${d.days.length}</b></span><span>${chkAtt?'▾':'▸'}</span></div>
+ ${chkAtt?`<div class="card">${chkFixing?'<div class="note warn">වැරදි දවස ඔබලා හදන්න.</div>':''}${d.days.map(chkDayLine).join('')}</div>`:''}
+ ${done?'<div class="note">මේ පඩිය finalize කරලා ඉවරයි.</div>'
+  :c.status==='FIX'?`<div class="note warn">Admin confirm කරනකන් ඉන්න.<br>${esc(c.note)}${c.changes.map(x=>'<br>'+esc(chkChangeText(x))).join('')}</div>`
+  :chkFixing?`<div class="card"><b>❌ මොකක්ද වැරදි?</b><textarea id="chkNote" class="input" rows="3" maxlength="200" placeholder="හේතුව ලියන්න" style="width:100%;margin:8px 0"></textarea><div class="row" style="gap:8px"><button class="btn btn-ghost" style="flex:1" onclick="chkFixing=false;chkEdits={};render()">අයින් වෙන්න</button><button class="btn btn-primary" style="flex:2" onclick="chkSend()">Admin ට යවන්න${n?' ('+n+')':''}</button></div></div>`
+  :`${c.status==='OK'?'<div class="note">✅ ඔයා OK කරලා තියෙන්නේ.</div>':''}<div class="row" style="gap:10px"><button class="btn btn-green" style="flex:1" onclick="chkOk()">✅ හරි</button><button class="btn btn-ghost neg" style="flex:1" onclick="chkFixing=true;chkAtt=true;render()">❌ වැරදියි</button></div>`}`; }
+async function chkOk(){ const d=S.d; const r=await run('check.ok',{empId:d.empId,ym:d.ym,net:d.payroll.payable},'හරි කියලා දැම්මා ✅'); if(r){ chkReset(); go('padi'); } }
+function chkEdit(date){ const x=S.d.days.find(v=>v.date===date), e=chkEdits[date]||{checkIn:x.in,checkOut:x.out,absent:x.st==='ABSENT'}; const note=document.getElementById('chkNote'), keep=note?note.value:'';
+ window.__chkKeep=keep;
+ modal(`<h3>${chkDate(date)} හදන්න</h3><label class="lbl">Check-in</label><input id="chkIn" type="time" class="input" value="${esc(e.checkIn||'')}"><label class="lbl">Check-out</label><input id="chkOut" type="time" class="input" value="${esc(e.checkOut||'')}">
+ <label style="display:flex;gap:8px;margin:10px 0"><input id="chkAbs" type="checkbox" ${e.absent?'checked':''}> Absent (ආවේ නෑ)</label>
+ <div class="acts"><button class="btn btn-ghost" onclick="closeModal()">අයින් වෙන්න</button><button class="btn btn-primary" onclick="chkApply('${date}')">හරි</button></div>`); }
+function chkApply(date){ const absent=document.getElementById('chkAbs').checked, checkIn=document.getElementById('chkIn').value, checkOut=document.getElementById('chkOut').value;
+ if(!absent && !checkIn) return toast('Check-in වෙලාව දාන්න.','err');
+ chkEdits[date]=absent?{date,absent:true}:{date,checkIn,checkOut}; closeModal(); render(); const t=document.getElementById('chkNote'); if(t) t.value=window.__chkKeep||''; }
+async function chkSend(){ const note=(document.getElementById('chkNote').value||'').trim(); if(note.length<3) return toast('හේතුව ලියන්න.','err');
+ const r=await run('check.fix',{empId:S.d.empId,ym:S.d.ym,note,changes:Object.values(chkEdits)},'Admin ට යැව්වා ✅'); if(r){ chkReset(); go('padi'); } }
+/* admin: what the checker said, on the salary page and at the top of the dashboard */
+function checkNote(c){
+ if(c.status==='OK') return `<div class="chk-ok">✅ <b>${esc(c.who)} check කළා</b><small>${esc(c.at)}</small></div>`;
+ if(c.status==='FIX') return `<div class="chk-bad">❌ <b>${esc(c.who)}: වැරදියි</b><small>${esc(c.note)}</small><small>Dashboard එකෙන් confirm කරන්න.</small></div>`;
+ return `<div class="note warn">${esc(c.who)} තාම check කරලා නෑ.</div>`; }
+async function chkDecide(empId,ym,ok){ const r=await run('adm.checkDecide',{empId,ym,ok},ok?'Confirm කළා ✅':'ආපහු යැව්වා'); if(r) reload(); }
+const _avDashSC=AV.dashboard;
+AV.dashboard=function(){ const list=(S.d&&S.d.checks)||[];
+ return list.map(c=>`<div class="card chk-bad" style="margin-bottom:12px"><b>🧾 ${esc(c.name)} ගේ පඩිය · ${ymLabel(c.ym)}</b><small>${esc(c.who)}: ${esc(c.note)}</small>${c.changes.map(x=>`<div class="kv"><span>${esc(chkChangeText(x))}</span></div>`).join('')}
+ <div class="row" style="gap:8px;margin-top:10px">${c.changes.length?`<button class="btn btn-green" style="flex:2" onclick="chkDecide('${esc(c.empId)}','${c.ym}',true)">✅ Confirm</button><button class="btn btn-ghost" style="flex:1" onclick="chkDecide('${esc(c.empId)}','${c.ym}',false)">❌ බෑ</button>`:`<button class="btn btn-primary" style="flex:1" onclick="chkDecide('${esc(c.empId)}','${c.ym}',false)">බැලුවා</button>`}</div></div>`).join('')+_avDashSC(); };
