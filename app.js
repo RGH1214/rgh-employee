@@ -511,7 +511,8 @@ const AV = {
    <select class="input" style="flex:1;min-width:150px" onchange="S.salYM=this.value;go('salary')">${monthOptions(S.salYM)}</select></div>
    ${!fin&&(p.notReady.length||p.incomplete.length)?`<div class="note warn" style="margin-bottom:12px">${ic('alert',18)}<span>${p.notReady.length?p.notReady.length+' attendance record(s) need confirmation. ':''}${p.incomplete.length?p.incomplete.length+' incomplete day(s) need correction. ':''}Finalizing is blocked until these are fixed. <a class="link" onclick="S.attDate='${(p.incomplete[0]||p.notReady[0])}';go('attendance')">Open attendance →</a></span></div>`:''}
    ${breakdown(p)}
-   <div class="row mt">${fin?`<button class="btn btn-ghost" onclick="reopenPay('${esc(p.empId)}','${d.ym}','${esc(p.name)}')">Reopen</button>`:`<button class="btn btn-primary" onclick="finalizePay('${esc(p.empId)}','${d.ym}','${esc(p.name)}',${p.payable},${p.loans.length},${notOver})">${ic('lock',18)} Finalize</button>`}
+   ${!fin&&d.check&&d.check.required?checkNote(d.check):''}
+   <div class="row mt">${fin?`<button class="btn btn-ghost" onclick="reopenPay('${esc(p.empId)}','${d.ym}','${esc(p.name)}')">Reopen</button>`:d.check&&d.check.required&&d.check.status!=='OK'?`<button class="btn btn-ghost" disabled>${ic('lock',18)} Finalize — ${esc(d.check.who)} OK කරන්න ඕන</button>`:`<button class="btn btn-primary" onclick="finalizePay('${esc(p.empId)}','${d.ym}','${esc(p.name)}',${p.payable},${p.loans.length},${notOver})">${ic('lock',18)} Finalize</button>`}
    <button class="btn btn-ghost" onclick="printSalary(S.d.payroll)">${ic('printer',18)} Print / PDF</button>
    <button class="btn btn-green" onclick="sendWhatsApp()">${ic('whatsapp',18)} WhatsApp</button></div></div>
   <div><div class="card"><div class="card-h"><h3>Outstanding loans — ${ymLabel(d.ym)}</h3></div>
